@@ -3,7 +3,7 @@
 'use strict';
 
 const CH = window.CAU_HINH || {};
-const PHIEN_BAN = '1.1.0';
+const PHIEN_BAN = '2.0.0';
 
 /* ------------------------------------------------------------------ Tiện ích */
 
@@ -163,7 +163,7 @@ async function goiApi(viec, duLieu = {}) {
    goc : bản mới nhất của máy chủ. cho : các thay đổi chưa gửi.
    Màn hình luôn hiện "goc" có phủ "cho" lên trên. */
 
-const TEN_BANG = ['Apps', 'ThietBi', 'SIM', 'LichSuNap', 'TaiKhoan', 'TaiKhoan_ThietBi', 'Ket', 'SuKienTaiKhoan', 'ChinhSach', 'CaiDat'];
+const TEN_BANG = ['Apps', 'ThietBi', 'SIM', 'LichSuNap', 'TaiKhoan', 'TaiKhoan_ThietBi', 'Ket', 'SuKienTaiKhoan', 'ChinhSach', 'Bio', 'NhomZalo', 'KenhNhom', 'CaiDat'];
 
 const Kho = {
   thu: false,

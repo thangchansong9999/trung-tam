@@ -371,7 +371,10 @@ const COT = {
   TaiKhoan: ['nen_tang', 'ten_hien_thi', 'username', 'link', 'sim_id', 'email_lien_ket', 'vai_tro', 'chu_de', 'trang_thai', 'loai_2fa', 'noi_cat_2fa', 'ngay_sinh', 'lan_doi_mk_cuoi', 'ghi_chu'],
   ThietBi: ['ten', 'loai', 'he_dieu_hanh', 'vi_tri', 'ghi_chu'],
   Apps: ['ten', 'mo_ta', 'link', 'mau', 'nhom', 'cach_mo', 'thu_tu', 'ghim'],
-  ChinhSach: ['cong_ty', 'chu_de', 'tieu_de', 'tom_tat', 'noi_dung', 'tra_loi_khach', 'tu_khoa', 'hieu_luc_tu', 'hieu_luc_den', 'nguon', 'link_goc', 'trang_thai', 'ngay_ra_soat', 'ghim']
+  ChinhSach: ['cong_ty', 'chu_de', 'tieu_de', 'tom_tat', 'noi_dung', 'tra_loi_khach', 'tu_khoa', 'hieu_luc_tu', 'hieu_luc_den', 'nguon', 'link_goc', 'trang_thai', 'ngay_ra_soat', 'ghim'],
+  Bio: ['ten', 'ten_mien', 'site_key', 'trang_thai'],
+  NhomZalo: ['ten_nhom', 'link', 'so_thanh_vien', 'trang_thai', 'ghi_chu'],
+  KenhNhom: ['nhom_id', 'nen_tang', 'kenh', 'loai_noi_dung', 'ma_theo_doi', 'trang_thai']
 };
 const layCot = (v, cu, bang) => Object.fromEntries(COT[bang].filter((c) => v[c] !== undefined).map((c) => [c, String(v[c]).trim()]));
 
@@ -534,7 +537,7 @@ function formApp(id) {
 }
 
 function themNhanh() {
-  const muc = [['card-sim', 'SIM', formSim], ['users-round', 'Tài khoản', formNick], ['layout-grid', 'App', formApp], ['monitor-smartphone', 'Thiết bị', formMay], ['book-open-text', 'Chính sách', formChinhSach]];
+  const muc = [['card-sim', 'SIM', formSim], ['users-round', 'Tài khoản', formNick], ['layout-grid', 'App', formApp], ['monitor-smartphone', 'Thiết bị', formMay], ['book-open-text', 'Chính sách', formChinhSach], ['messages-square', 'Nhóm Zalo', formNhom], ['link', 'Kênh dẫn vào nhóm Zalo', formKenh]];
   const d = hopThoai('Thêm mới', h('div.ds', null, muc.map(([i, t, f]) => h('button.hang', { type: 'button', onclick: () => { d.close(); f(); } }, ic(i), h('span.giua', null, h('span.ten-h', null, t)), ic('chevron-right')))));
 }
 
@@ -550,6 +553,7 @@ function timKiem() {
     const ds = [
       ...dsSim().filter((x) => hop(x.so, x.nha_mang, x.chu_so_huu, x.ghi_chu)).map((x) => ['#/sim/' + x.id, 'card-sim', kieuSo(x.so), 'SIM ' + (x.nha_mang || '')]),
       ...Kho.ds('TaiKhoan').filter((x) => hop(x.nen_tang, x.ten_hien_thi, x.username, x.email_lien_ket, x.link, x.ghi_chu, x.chu_de)).map((x) => ['#/tai-khoan/' + x.id, 'users-round', tenNick(x), x.nen_tang + ' ' + (x.username || '')]),
+      ...Kho.ds('NhomZalo').filter((x) => hop(x.ten_nhom, x.link)).slice(0, 8).map((x) => ['#/zalo/' + x.id, 'messages-square', x.ten_nhom, 'Nhóm Zalo']),
       ...timChinhSach(o.value).slice(0, 8).map((x) => ['#/chinh-sach/' + x.id, 'book-open-text', x.tieu_de, 'Chính sách ' + x.cong_ty]),
       ...Kho.ds('Apps').filter((x) => hop(x.ten, x.mo_ta)).map((x) => ['#/app', 'layout-grid', x.ten, 'App liên kết']),
       ...Kho.ds('ThietBi').filter((x) => hop(x.ten, x.loai)).map((x) => ['#/thiet-bi', 'monitor-smartphone', x.ten, 'Thiết bị'])
@@ -689,6 +693,7 @@ MH[''] = () => {
         sims.length > 0 && khoi('Hạn SIM 30 ngày tới', h('a.nut', { href: '#/sim' }, 'Xem ' + sims.length + ' SIM'), daiHan(sims))),
       h('div', null,
         khoi('App của tôi', h('a.nut', { href: '#/app' }, 'Quản lý'), ghim.length ? h('div.ds-app', null, ghim.map((a) => theApp(a))) : trong('Chưa ghim app nào', 'Ghim app để mở nhanh từ đây.')),
+        cauHinhBio() && khoi('Web bio hôm qua', h('a.nut', { href: '#/bio' }, 'Xem'), theBioHomQua()),
         khoi('Tool tạo giọng', null, theGiong())))
   ];
 };
@@ -1108,6 +1113,393 @@ function nutNhapGoi() {
   return [h('label.nut', { for: 'tep-goi' }, ic('upload'), 'Nhập gói chính sách'), tep];
 }
 
+/* ---------- Web bio: thống kê ---------- */
+const cauHinhBio = () => { if (Kho.thu) return { sheet: 'thu', api: 'https://script.google.com/macros/s/ban-dung-thu/exec' }; try { const c = JSON.parse(Kho.caiDat('bio') || 'null'); return c && c.sheet ? c : null; } catch (e) { return null; } };
+let locBio = { site: '', ky: '7', tu: '', den: '' };
+let xemNut = 'ra_ngoai';
+const KhoBio = { nho: {}, dang: {} };
+const kieuSoTron = (n) => new Intl.NumberFormat('vi-VN').format(n);
+const phanTram = (a, b) => (b ? (100 * a) / b : 0);
+const kieuPt = (x) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(x) + '%';
+
+async function layBio(site, tu, den, moi = false) {
+  const k = [site, tu, den].join('|');
+  const co = KhoBio.nho[k];
+  if (co && !moi && Date.now() - co.t < 300000) return co.d;
+  if (!KhoBio.dang[k]) {
+    KhoBio.dang[k] = (Kho.thu ? Promise.resolve(bioMau(tu, den)) : goiApi('bio_so_lieu', { site, tu, den, moi }))
+      .then((d) => { KhoBio.nho[k] = { t: Date.now(), d }; May.ghi({ bio: { k, d } }); return d; })
+      .finally(() => delete KhoBio.dang[k]);
+  }
+  return KhoBio.dang[k];
+}
+function kyBio() {
+  const nay = homNay();
+  if (locBio.ky === 'tuy') return [locBio.tu, locBio.den];
+  if (locBio.ky === 'nay') return [nay, nay];
+  return [congNgay(nay, 1 - Number(locBio.ky)), nay];
+}
+
+/** So với kỳ trước. Không có mốc so sánh thì nói rõ, không hiện 0%. */
+function soVoiTruoc(nay, truoc, donVi = '%') {
+  if (truoc === null || truoc === undefined) return h('span.phu.nho', null, 'Chưa có số kỳ trước');
+  if (donVi === 'điểm') { const d = nay - truoc; return h('span.nho', null, Math.abs(d) < 0.05 ? 'Bằng kỳ trước' : (d > 0 ? 'Tăng ' : 'Giảm ') + new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(Math.abs(d)) + ' điểm %'); }
+  if (!truoc) return h('span.phu.nho', null, nay ? 'Kỳ trước chưa có' : 'Kỳ trước cũng bằng 0');
+  const p = Math.round(((nay - truoc) / truoc) * 100);
+  return h('span.nho', null, p === 0 ? 'Bằng kỳ trước' : (p > 0 ? 'Tăng ' : 'Giảm ') + Math.abs(p) + '% so với kỳ trước');
+}
+const oSo = (nhan, so, duoi, giai) => h('div.o-so', null, h('dt', null, nhan), h('dd', null, h('b', null, so), duoi, giai && h('span.phu.nho', null, giai)));
+
+/** Biểu đồ đường lượt xem và khách theo ngày, chung một trục. */
+function bieuDoNgay(ds) {
+  const o = h('div.bd');
+  const chu = h('div.bd-chu', null, [['xem', 'Lượt xem'], ['khach', 'Khách']].map(([k, t]) => h('span', null, h('i.vet-' + k), t)));
+  const khung = h('div.bd-khung');
+  const goiY = h('div.bd-goi', { hidden: true });
+  them(o, [chu, khung]);
+  const ve_ = () => {
+    const W = Math.max(280, khung.clientWidth || 600);
+    const H = 210;
+    const L = 38;
+    const R = 12;
+    const T = 10;
+    const D = 26;
+    const max = Math.max(1, ...ds.map((d) => d.xem));
+    const buoc = (() => { const b = max / 4; const m = 10 ** Math.floor(Math.log10(Math.max(1, b))); return Math.max(1, [1, 2, 5, 10].map((x) => x * m).find((x) => x >= b)); })();
+    const tran = Math.ceil(max / buoc) * buoc;
+    const X = (i) => L + (ds.length === 1 ? 0.5 : i / (ds.length - 1)) * (W - L - R);
+    const Y = (v) => T + (1 - v / tran) * (H - T - D);
+    const duong = (k) => ds.map((d, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(d[k]).toFixed(1)).join('');
+    const vach = [];
+    for (let v = 0; v <= tran; v += buoc) vach.push(v);
+    const cachNhan = Math.max(1, Math.ceil(ds.length / Math.max(2, Math.floor((W - L) / 62))));
+    const kim = s('line', { class: 'bd-kim', y1: T, y2: H - D, x1: 0, x2: 0, visibility: 'hidden' });
+    const cham = ['xem', 'khach'].map((k) => s('circle', { class: 'bd-cham c-' + k, r: 4.5, visibility: 'hidden' }));
+    const svg = s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: '0', 'aria-label': `Lượt xem và khách từ ${kieuNgay(ds[0].ngay)} đến ${kieuNgay(ds[ds.length - 1].ngay)}. Dùng phím mũi tên để xem từng ngày.` },
+      vach.map((v) => [s('line', { class: 'bd-luoi', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, kieuSoTron(v))]),
+      ds.map((d, i) => ((ds.length - 1 - i) % cachNhan === 0 ? s('text', { x: X(i), y: H - 6, 'text-anchor': i === ds.length - 1 && ds.length > 1 ? 'end' : i === 0 && ds.length > 1 ? 'start' : 'middle' }, kieuNgay(d.ngay).slice(0, 5)) : null)),
+      kim, s('path', { class: 'bd-duong d-khach', d: duong('khach') }), s('path', { class: 'bd-duong d-xem', d: duong('xem') }), cham);
+    let dang = -1;
+    const chi = (i) => {
+      dang = Math.max(0, Math.min(ds.length - 1, i));
+      const d = ds[dang];
+      kim.setAttribute('x1', X(dang)); kim.setAttribute('x2', X(dang)); kim.setAttribute('visibility', 'visible');
+      [['xem', cham[0]], ['khach', cham[1]]].forEach(([k, c]) => { c.setAttribute('cx', X(dang)); c.setAttribute('cy', Y(d[k])); c.setAttribute('visibility', 'visible'); });
+      goiY.replaceChildren(h('div.phu.nho', null, kieuNgay(d.ngay)), h('div', null, h('i.vet-xem'), h('b', null, kieuSoTron(d.xem)), ' lượt xem'), h('div', null, h('i.vet-khach'), h('b', null, kieuSoTron(d.khach)), ' khách'), h('div', null, h('i'), h('b', null, kieuSoTron(d.nhap)), ' lượt nhấp'));
+      goiY.hidden = false;
+      const w = goiY.offsetWidth;
+      goiY.style.left = Math.max(0, Math.min(W - w, X(dang) + (X(dang) > W / 2 ? -w - 12 : 12))) + 'px';
+    };
+    const tat = () => { dang = -1; goiY.hidden = true; kim.setAttribute('visibility', 'hidden'); cham.forEach((c) => c.setAttribute('visibility', 'hidden')); };
+    svg.addEventListener('pointermove', (e) => chi(Math.round(((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R)) * (ds.length - 1))));
+    svg.addEventListener('pointerdown', (e) => chi(Math.round(((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R)) * (ds.length - 1))));
+    svg.addEventListener('pointerleave', tat);
+    svg.addEventListener('blur', tat);
+    svg.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); chi(dang < 0 ? ds.length - 1 : dang + (e.key === 'ArrowRight' ? 1 : -1)); } if (e.key === 'Escape') tat(); });
+    khung.replaceChildren(svg, goiY);
+  };
+  let rong = 0;
+  new ResizeObserver(() => { if (khung.clientWidth && khung.clientWidth !== rong) { rong = khung.clientWidth; ve_(); } }).observe(khung);
+  return o;
+}
+/** Thanh ngang: tên, số, thanh. Số luôn hiện bằng chữ nên không cần rê chuột. */
+function thanhNgang(ds, tong, donVi) {
+  const max = Math.max(1, ...ds.map((d) => d.so));
+  return h('div.the.thanh-ds', null, ds.map((d) => h('div', null,
+    h('div.thanh-nhan', null, h('span', null, d.ten, d.phu && h('span.phu.nho', null, d.phu)), h('span.so', null, h('b', null, kieuSoTron(d.so)), h('span.phu.nho', null, ' ' + (d.sauSo || kieuPt(phanTram(d.so, tong)) + (donVi || '')))))
+    , h('div.thanh-nen', null, h('i', { style: { width: Math.max(1, (100 * d.so) / max) + '%' } })))));
+}
+const TEN_LINK = [[/zalo\.me\/g\//, 'Nhóm Zalo'], [/zalo/, 'Zalo cá nhân'], [/youtu/, 'YouTube'], [/facebook|fb\.com/, 'Facebook'], [/tiktok/, 'TikTok'], [/threads/, 'Threads'], [/instagram/, 'Instagram'], [/shopee/, 'Shopee'], [/^tel:/, 'Gọi điện'], [/^mailto:/, 'Gửi email']];
+function tenDich(link, ten) {
+  if (!link) return ten;
+  const nhom = /zalo\.me\/g\//.test(link) && Kho.ds('NhomZalo').find((n) => linkSach(n.link).replace(/^https?:\/\//, '') === link);
+  if (nhom) return 'Zalo: ' + nhom.ten_nhom;
+  const t = TEN_LINK.find(([re]) => re.test(link));
+  return t ? t[1] : link;
+}
+
+function theBioHomQua() {
+  const n = congNgay(homNay(), -1);
+  const o = h('div.the', null, h('p.phu', null, 'Đang tải…'));
+  layBio('', n, n).then((d) => {
+    o.replaceChildren(d.tong.xem || d.tong.nhap
+      ? h('dl.o-so-3', null, oSo('Lượt xem', kieuSoTron(d.tong.xem)), oSo('Khách', kieuSoTron(d.tong.khach)), oSo('Lượt nhấp', kieuSoTron(d.tong.nhap)))
+      : h('p.phu', null, 'Hôm qua chưa ghi nhận lượt xem nào.'));
+  }).catch((e) => o.replaceChildren(h('p.phu', null, e.message)));
+  return o;
+}
+
+MH.bio = (id) => {
+  if (id === 'cai-dat') return caiDatBio();
+  const site = Kho.ds('Bio').filter((b) => b.trang_thai !== 'Ngừng dùng');
+  const nutCd = h('a.nut', { href: '#/bio/cai-dat' }, ic('settings'), 'Cài đặt bio');
+  if (!cauHinhBio()) return [dau('Web bio', nutCd), trong('Chưa nối thống kê', 'Cần nối với Sheet thống kê bio và gắn mã đếm vào trang bio thì mới có số liệu.', h('a.nut.chinh', { href: '#/bio/cai-dat' }, 'Bắt đầu nối'))];
+  if (locBio.site && !site.some((b) => b.site_key === locBio.site)) locBio.site = '';
+  const o = h('div.bio-kq');
+  const chonSite = h('select.nhap', { 'aria-label': 'Chọn trang bio', onchange: () => { locBio.site = chonSite.value; tai(); } }, h('option', { value: '' }, 'Tất cả bio'), site.map((b) => h('option', { value: b.site_key }, b.ten)));
+  chonSite.value = locBio.site;
+  const KY = [['nay', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày'], ['90', '90 ngày']];
+  const tai = async (moi = false) => {
+    const [tu, den] = kyBio();
+    o.classList.add('mo');
+    if (!o.children.length) o.append(h('p.phu', null, 'Đang tải số liệu…'));
+    try {
+      const d = await layBio(locBio.site, tu, den, moi === true);
+      if (kyBio().join() === [tu, den].join()) veBio(o, d, tu, den);
+    } catch (e) {
+      const cu = await May.doc('bio');
+      const dung = cu && cu.k === [locBio.site, tu, den].join('|');
+      if (dung) veBio(o, cu.d, tu, den);
+      else o.replaceChildren();
+      o.prepend(h('div.bao-dong', null, ic('cloud-off'), h('div', null, e.message + (dung ? ' Đang hiện số liệu lần trước.' : ''), h('div.hang-nut', null, nut('Thử lại', () => tai()), e.ma === 'CHUA_NOI_BIO' && nutCd))));
+    }
+    o.classList.remove('mo');
+  };
+  tai();
+  return [
+    dau('Web bio', nutIc('refresh-cw', 'Tải số mới nhất', () => tai(true)), nutCd),
+    h('div.thanh-2', { role: 'group', 'aria-label': 'Khoảng thời gian' },
+      KY.map(([k, t]) => h('button.vien-chon', { type: 'button', 'aria-pressed': String(locBio.ky === k), onclick: () => { locBio.ky = k; ve(); } }, t)),
+      h('button.vien-chon', { type: 'button', 'aria-pressed': String(locBio.ky === 'tuy'), onclick: formKyBio }, locBio.ky === 'tuy' ? kieuNgay(locBio.tu).slice(0, 5) + ' đến ' + kieuNgay(locBio.den).slice(0, 5) : 'Chọn ngày'), site.length > 1 && chonSite),
+    o];
+};
+function formKyBio() {
+  const nay = homNay();
+  moForm({
+    tieuDe: 'Chọn khoảng ngày', nutLuu: 'Xem', giaTri: { tu: locBio.tu || congNgay(nay, -13), den: locBio.den || nay }, moDau: 'Số liệu chi tiết được giữ trong 100 ngày.',
+    truong: [{ k: 'tu', nhan: 'Từ ngày', loai: 'ngay', batBuoc: true }, { k: 'den', nhan: 'Đến ngày', loai: 'ngay', batBuoc: true }],
+    luu: (v) => {
+      if (v.tu > v.den) throw new Error('Ngày bắt đầu phải trước ngày kết thúc.');
+      if (v.den > nay) throw new Error('Ngày kết thúc không thể sau hôm nay.');
+      if (cachNgay(v.tu, nay) > 99) throw new Error('Chỉ xem được trong 100 ngày gần nhất.');
+      locBio = { ...locBio, ky: 'tuy', tu: v.tu, den: v.den };
+      ve();
+    }
+  });
+}
+function veBio(o, d, tu, den) {
+  const t = d.tong;
+  const tr = d.truoc || {};
+  const ctr = phanTram(t.khach_nhap, t.khach);
+  const ctrTr = tr.khach ? phanTram(tr.khach_nhap, tr.khach) : null;
+  o.replaceChildren();
+  if (!t.xem && !t.nhap) return them(o, [trong('Chưa có lượt xem nào trong khoảng này', 'Nếu bạn vừa gắn mã đếm, hãy mở trang bio bằng máy khác rồi bấm tải lại ở đây.', h('a.nut', { href: '#/bio/cai-dat' }, 'Kiểm tra mã đếm'))]);
+  const raNgoai = (l) => !/^\//.test(l);
+  const veNut = () => {
+    const theoDich = xemNut === 'ra_ngoai';
+    const ds = theoDich ? d.dich.filter((x) => raNgoai(x.link)) : xemNut === 'trong_trang' ? d.dich.filter((x) => !raNgoai(x.link)) : d.nut;
+    const dong = ds.map((x) => ({ ten: xemNut === 'tung_nut' ? x.ten : tenDich(x.link, x.ten), phu: xemNut === 'tung_nut' ? x.vi_tri + ', tới ' + tenDich(x.link, x.link) : null, so: x.khach, sauSo: 'khách, CTR ' + kieuPt(phanTram(x.khach, t.khach)) + ', ' + kieuSoTron(x.nhap) + ' lượt' }));
+    oNut.replaceChildren(h('div.thanh-2', { role: 'group', 'aria-label': 'Cách xem nút' }, [['ra_ngoai', 'Link ra ngoài'], ['trong_trang', 'Sang trang con'], ['tung_nut', 'Từng nút']].map(([k, n]) => h('button.vien-chon', { type: 'button', 'aria-pressed': String(xemNut === k), onclick: () => { xemNut = k; veNut(); } }, n))),
+      dong.length ? thanhNgang(dong) : h('div.the', null, h('p.phu', null, 'Chưa có lượt nhấp nào ở nhóm này.')));
+  };
+  const oNut = h('div');
+  veNut();
+  const phanBo = (ds) => thanhNgang(ds.map((x) => ({ ten: x.ten, so: x.khach })), t.khach);
+  them(o, [
+    h('dl.o-so-4', null,
+      oSo('Lượt xem trang', kieuSoTron(t.xem), soVoiTruoc(t.xem, tr.xem)),
+      oSo('Khách', kieuSoTron(t.khach), soVoiTruoc(t.khach, tr.khach)),
+      oSo('Lượt nhấp', kieuSoTron(t.nhap), soVoiTruoc(t.nhap, tr.nhap)),
+      oSo('CTR', kieuPt(ctr), soVoiTruoc(ctr, ctrTr, 'điểm'), kieuSoTron(t.khach_nhap) + ' khách có nhấp ÷ ' + kieuSoTron(t.khach) + ' khách')),
+    d.ngay.length > 1 && khoi('Theo ngày', null, h('div.the', null, bieuDoNgay(d.ngay),
+      h('details.them-o', null, h('summary', null, 'Xem bảng số'), h('div.cuon', { tabindex: '0', role: 'region', 'aria-label': 'Bảng số theo ngày' }, h('table', null, h('thead', null, h('tr', null, ['Ngày', 'Lượt xem', 'Khách', 'Lượt nhấp'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, [...d.ngay].reverse().map((n) => h('tr', null, h('td.so', null, kieuNgay(n.ngay)), h('td.so', null, kieuSoTron(n.xem)), h('td.so', null, kieuSoTron(n.khach)), h('td.so', null, kieuSoTron(n.nhap)))))))))),
+    khoi('Khách nhấp vào đâu', null, oNut),
+    h('div.luoi-bang', null,
+      khoi('Khách đến từ đâu', null, phanBo(d.nguon)),
+      khoi('Thiết bị', null, phanBo(d.thiet_bi), h('p.phu.nho', { style: { 'margin-top': '8px' } }, d.he.map((x) => x.ten + ' ' + kieuPt(phanTram(x.khach, t.khach))).join(', '))),
+      khoi('Trang được xem', null, thanhNgang(d.trang.map((x) => ({ ten: x.ten === '/' ? 'Trang chủ' : x.ten, so: x.xem })), t.xem)),
+      d.chien_dich.length > 0 && khoi('Theo link gắn mã', null, phanBo(d.chien_dich))),
+    h('p.phu.nho', { style: { 'margin-top': '20px' } }, 'Khách được tính theo trình duyệt: một người dùng hai máy là hai khách. Tính tới ' + kieuLuc(d.luc) + '.')]);
+}
+/** Số liệu giả cho bản dùng thử. */
+function bioMau(tu, den) {
+  const ngay = [];
+  for (let n = tu; n <= den; n = congNgay(n, 1)) { const x = 60 + ((Date.parse(n) / 864e5) * 37) % 55; ngay.push({ ngay: n, xem: Math.round(x), khach: Math.round(x * 0.62), nhap: Math.round(x * 0.31) }); }
+  const c = (k) => ngay.reduce((a, d) => a + d[k], 0);
+  const K = Math.round(c('khach') * 0.86);
+  const p = (x) => Math.round(K * x);
+  const n = (ten, vi_tri, link, x) => ({ ten, vi_tri, link, khach: p(x), nhap: Math.round(p(x) * 1.2) });
+  const nut_ = [n('Tham gia nhóm miễn phí', 'Đầu trang', 'zalo.me/g/0sqvbojg7ihbepybdgma', 0.14), n('Mở tài khoản', 'Menu', '/mo-tai-khoan', 0.11), n('TikTok', 'kenh', 'tiktok.com/@kenhmau', 0.08), n('YouTube', 'kenh', 'youtube.com/@kenhmau', 0.05), n('Gọi điện', 'lien-he', 'tel:0900000000', 0.02)];
+  return { ok: true, luc: bayGio(), tong: { xem: c('xem'), khach: K, nhap: c('nhap'), khach_nhap: p(0.31) }, truoc: { xem: Math.round(c('xem') * 0.88), khach: Math.round(K * 0.91), nhap: Math.round(c('nhap') * 0.8), khach_nhap: Math.round(p(0.31) * 0.84) }, ngay, nut: nut_, dich: nut_,
+    trang: [{ ten: '/', xem: Math.round(c('xem') * 0.7), khach: p(0.9) }, { ten: '/mo-tai-khoan', xem: Math.round(c('xem') * 0.2), khach: p(0.2) }, { ten: '/blog', xem: Math.round(c('xem') * 0.1), khach: p(0.1) }],
+    nguon: [{ ten: 'Facebook', khach: p(0.41) }, { ten: 'TikTok', khach: p(0.29) }, { ten: 'Trực tiếp', khach: p(0.18) }, { ten: 'Zalo', khach: p(0.12) }], thiet_bi: [{ ten: 'Điện thoại', khach: p(0.86) }, { ten: 'Máy tính', khach: p(0.14) }], he: [{ ten: 'iOS', khach: p(0.45) }, { ten: 'Android', khach: p(0.41) }, { ten: 'Windows', khach: p(0.14) }], chien_dich: [] };
+}
+
+function caiDatBio() {
+  const c = cauHinhBio();
+  const ds = Kho.ds('Bio');
+  const goc = location.protocol.startsWith('http') && !window.CHI_DUNG_THU ? DangNhap.diaChi() : 'https://thangchansong9999.github.io/trung-tam/';
+  const ma = (b) => '<script defer src="' + goc + 'dem.js" data-site="' + b.site_key + '" data-api="' + c.api + '"></' + 'script>';
+  return [quayLai('#/bio', 'Cài đặt bio', nut('Thêm bio', () => formBio(), 'chinh', 'plus')),
+    khoi('Máy chủ thống kê', nut(c ? 'Sửa' : 'Nối', formNoiBio), h('div.the', null, h('p', null, c ? 'Đã nối với Sheet thống kê bio.' : 'Chưa nối. Cần link Google Sheet thống kê và địa chỉ /exec của nó.'))),
+    khoi('Các trang bio', null, ds.length ? h('div.ds', null, ds.map((b) => h('div.hang.hang-cao', null, h('div.giua', null, h('span.ten-h', null, b.ten), h('span.phu.nho', null, b.ten_mien.replace(/^https?:\/\//, '') + (b.trang_thai === 'Ngừng dùng' ? ', ngừng đếm' : '')),
+      c && b.trang_thai !== 'Ngừng dùng' && [h('code.ma', null, ma(b)), h('span.hang-nut', { style: { display: 'flex', 'margin-top': '8px' } }, nut('Copy mã đếm', () => chep(ma(b), 'mã đếm'), '', 'copy'), nut('Tạo link gắn mã', () => formUtm(b), '', 'link'), linkSach(b.ten_mien) && h('a.nut', { href: linkSach(b.ten_mien).replace(/\/$/, '') + '/?khongdem=1', target: '_blank', rel: 'noopener noreferrer' }, 'Không đếm máy này'))]),
+    nutIc('pencil', 'Sửa ' + b.ten, () => formBio(b.id))))) : trong('Chưa có trang bio nào', 'Thêm trang bio để lấy mã đếm.', nut('Thêm bio', () => formBio(), 'chinh', 'plus'))),
+    khoi('Cách gắn', null, h('div.the', null, h('ol.buoc', null, h('li', null, 'Copy mã đếm của đúng trang bio.'), h('li', null, 'Dán vào mã nguồn trang bio, ngay trước thẻ đóng </body>. Mỗi trang con cũng cần có mã này.'), h('li', null, 'Bấm "Không đếm máy này" trên từng máy của bạn, để lượt xem của chính bạn không bị tính.'))))];
+}
+function formNoiBio() {
+  const c = cauHinhBio() || {};
+  moForm({
+    tieuDe: 'Nối máy chủ thống kê', giaTri: { sheet: c.sheet ? 'https://docs.google.com/spreadsheets/d/' + c.sheet + '/edit' : '', api: c.api || '' },
+    truong: [{ k: 'sheet', nhan: 'Link Google Sheet thống kê bio', loai: 'link', rong: true, batBuoc: true }, { k: 'api', nhan: 'Địa chỉ ứng dụng web (kết thúc bằng /exec)', loai: 'link', rong: true, batBuoc: true }],
+    luu: async (v) => {
+      const id = (String(v.sheet).match(/\/d\/([\w-]{20,})/) || [])[1];
+      if (!id) throw new Error('Link Google Sheet chưa đúng.');
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v.api.trim())) throw new Error('Địa chỉ phải có dạng https://script.google.com/macros/s/…/exec');
+      if (v.api.trim() === CH.API_URL) throw new Error('Đây là địa chỉ máy chủ chính. Cần địa chỉ của Sheet thống kê bio.');
+      Kho.ghi([['CaiDat', 'bio', { gia_tri: JSON.stringify({ sheet: id, api: v.api.trim() }) }]]);
+      KhoBio.nho = {};
+      bao('Đã nối thống kê bio');
+    }
+  });
+}
+function formBio(id) {
+  const x = id ? Kho.lay('Bio', id) : { trang_thai: 'Đang dùng' };
+  moForm({
+    tieuDe: id ? 'Sửa trang bio' : 'Thêm trang bio', giaTri: x,
+    truong: [{ k: 'ten', nhan: 'Tên gọi', batBuoc: true, rong: true }, { k: 'ten_mien', nhan: 'Địa chỉ trang', loai: 'link', batBuoc: true, rong: true }, { k: 'trang_thai', nhan: 'Trạng thái', loai: 'chon', chon: ['Đang dùng', 'Ngừng dùng'] }],
+    luu: (v) => {
+      const l = linkSach(v.ten_mien);
+      if (!l) throw new Error('Địa chỉ trang chưa đúng.');
+      Kho.ghi([['Bio', id || taoId(), { ...layCot(v, x, 'Bio'), ten_mien: l, ...(id ? {} : { site_key: 'bio-' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, '0')).join('') }) }]]);
+      bao('Đã lưu trang bio');
+    },
+    xoa: id && (() => xoaMuc(x.ten, [['Bio', id]]))
+  });
+}
+function formUtm(b) {
+  const kq = h('div.rong');
+  const gon = (t) => boDau(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const d = moForm({
+    tieuDe: 'Link gắn mã theo kênh', moDau: 'Mỗi nơi đăng dùng một link riêng, app sẽ biết khách đến từ bài nào.', nutLuu: 'Copy link', giaTri: { nguon: 'Facebook' },
+    truong: [{ k: 'nguon', nhan: 'Đăng ở đâu', loai: 'chon', chon: ['Facebook', 'TikTok', 'YouTube', 'Zalo', 'Threads', 'Instagram', 'Telegram', 'Khác'] }, { k: 'kieu', nhan: 'Loại nội dung', ds: ['Bài viết', 'Video', 'Link bio', 'Quảng cáo', 'Bình luận'] }, { k: 'dich', nhan: 'Tên chiến dịch hoặc bài đăng', rong: true, goiY: 'Ví dụ: video giải chấp 29-12' }],
+    sauKhiVe: (than, v) => {
+      than.append(kq);
+      const ve_ = () => { v._link = linkSach(b.ten_mien).replace(/\/$/, '') + '/?utm_source=' + gon(v.nguon) + (v.kieu ? '&utm_medium=' + gon(v.kieu) : '') + (v.dich ? '&utm_campaign=' + gon(v.dich) : ''); kq.replaceChildren(h('code.ma', null, v._link)); };
+      than.addEventListener('input', () => setTimeout(ve_, 0)); than.addEventListener('change', () => setTimeout(ve_, 0)); ve_();
+    },
+    luu: async (v) => { await chep(v._link, 'link'); }
+  });
+  return d;
+}
+
+/* ---------- Nhóm Zalo ---------- */
+const TT_NHOM = ['Đang dùng', 'Đã đầy', 'Cần kiểm tra link', 'Ngừng dùng'];
+const mauNhom = (t) => (t === 'Đã đầy' ? 'do' : t === 'Cần kiểm tra link' ? 'vang' : '');
+const kenhCuaNhom = (id) => Kho.ds('KenhNhom').filter((k) => k.nhom_id === id && k.trang_thai !== 'Ngừng dùng');
+const tenKenh = (k) => [k.nen_tang, k.kenh, k.loai_noi_dung].filter(Boolean).join(', ');
+let xemZalo = 'kenh';
+MH.zalo = (id) => {
+  if (id) return ctNhom(id);
+  const nhom = xep(Kho.ds('NhomZalo'), (n) => n.ten_nhom);
+  const kenh = Kho.ds('KenhNhom');
+  const dauTrang = dau('Nhóm Zalo', nut('Thêm', () => (xemZalo === 'kenh' ? formKenh() : formNhom()), 'chinh', 'plus'));
+  if (!nhom.length && !kenh.length) return [dauTrang, trong('Chưa có nhóm nào', 'Thêm nhóm Zalo và link mời, rồi ghi kênh nào đang dẫn vào nhóm đó.', nut('Thêm nhóm', () => formNhom(), 'chinh', 'plus'))];
+  const chung = nhom.filter((n) => kenhCuaNhom(n.id).length > 1);
+  const ktra = nhom.filter((n) => n.trang_thai === 'Cần kiểm tra link');
+  const nt = [...new Set(kenh.map((k) => k.nen_tang))];
+  return [dauTrang,
+    h('div.thanh-2', { role: 'group', 'aria-label': 'Cách xem' }, [['kenh', 'Theo kênh'], ['nhom', 'Theo nhóm']].map(([k, t]) => h('button.vien-chon', { type: 'button', 'aria-pressed': String(xemZalo === k), onclick: () => { xemZalo = k; ve(); } }, t))),
+    ktra.length > 0 && h('div.bao-dong', null, ic('triangle-alert'), h('div', null, h('b', null, ktra.length + ' nhóm cần kiểm tra link'), h('div', null, ktra.map((n, i) => [i ? ', ' : '', h('a', { href: '#/zalo/' + n.id }, n.ten_nhom)])))),
+    chung.length > 0 && h('div.bao-dong.b-tin', null, ic('info'), h('div', null, h('b', null, chung.length + ' nhóm đang dùng cho nhiều kênh'), h('div', null, 'Với các nhóm này bạn không biết kênh nào kéo được người vào: ', chung.map((n, i) => [i ? ', ' : '', h('a', { href: '#/zalo/' + n.id }, n.ten_nhom + ' (' + kenhCuaNhom(n.id).length + ')')]), '.'))),
+    xemZalo === 'kenh'
+      ? nt.map((p) => [h('h2.nhom-td', null, p, h('span', null, kenh.filter((k) => k.nen_tang === p).length + ' kênh')), h('div.ds', null, kenh.filter((k) => k.nen_tang === p).map((k) => {
+        const n = k.nhom_id && Kho.lay('NhomZalo', k.nhom_id);
+        const co = n && !n.da_xoa;
+        return h('div.hang', null, logo(k.nen_tang), h('div.giua', null, h('span.ten-h', null, [k.kenh, k.loai_noi_dung].filter(Boolean).join(', ')), co ? h('a.nho', { href: '#/zalo/' + n.id }, n.ten_nhom) : h('span.phu.nho', null, 'Chưa gắn nhóm'), co && n.trang_thai !== 'Đang dùng' && h('span.cum-nhan', { style: { display: 'flex', 'margin-top': '4px' } }, h('span.nhan.' + mauNhom(n.trang_thai), null, n.trang_thai))),
+          h('div.phai', null, co && n.link && nutIc('copy', 'Copy link ' + n.ten_nhom, () => chep(n.link, 'link nhóm')), co && n.link && nutIc('qr-code', 'Mã QR ' + n.ten_nhom, () => hopQr(n)), nutIc('pencil', 'Sửa kênh ' + tenKenh(k), () => formKenh(k.id))));
+      }))])
+      : h('div.ds', null, nhom.map((n) => h('a.hang', { href: '#/zalo/' + n.id }, h('span.giua', null, h('span.ten-h', null, n.ten_nhom), h('span.phu.nho', null, kenhCuaNhom(n.id).length ? kenhCuaNhom(n.id).length + ' kênh dẫn vào' + (n.so_thanh_vien ? ', ' + kieuSoTron(Number(n.so_thanh_vien)) + ' thành viên' : '') : 'Chưa có kênh nào dẫn vào')), n.trang_thai !== 'Đang dùng' && h('span.nhan.' + (mauNhom(n.trang_thai) || 'xam'), null, n.trang_thai), ic('chevron-right'))))];
+};
+function ctNhom(id) {
+  const n = Kho.lay('NhomZalo', id);
+  if (!n || n.da_xoa) return khongThay('#/zalo');
+  const k = kenhCuaNhom(id);
+  return [quayLai('#/zalo', n.ten_nhom, nutIc('pencil', 'Sửa nhóm', () => formNhom(id))),
+    n.trang_thai !== 'Đang dùng' && h('div.bao-dong' + (n.trang_thai === 'Đã đầy' ? '.b-do' : ''), null, ic('triangle-alert'), h('div', null, h('b', null, n.trang_thai), n.ghi_chu && h('div', null, n.ghi_chu), h('div.hang-nut', null, n.trang_thai === 'Cần kiểm tra link' && nut('Link đã đúng', () => { Kho.ghi([['NhomZalo', id, { trang_thai: 'Đang dùng' }]]); bao('Đã xác nhận link'); }, 'chinh', 'check'), k.length > 0 && n.trang_thai !== 'Cần kiểm tra link' && nut('Đổi sang nhóm khác', () => formDoiNhom(id), 'chinh', 'replace')))),
+    h('div.luoi2', null,
+      h('div', null, khoi('Kênh dẫn vào nhóm này', nut('Thêm kênh', () => formKenh(null, { nhom_id: id }), '', 'plus'),
+        k.length ? h('div.ds', null, k.map((x) => h('div.hang', null, logo(x.nen_tang), h('div.giua', null, h('span.ten-h', null, x.nen_tang), h('span.phu.nho', null, [x.kenh, x.loai_noi_dung].filter(Boolean).join(', '))), nutIc('pencil', 'Sửa kênh', () => formKenh(x.id))))) : h('div.the', null, h('p.phu', null, 'Chưa có kênh nào.')),
+        k.length > 0 && h('div.hang-nut', { style: { 'margin-top': '10px' } }, nut(k.length > 1 ? 'Đổi cả ' + k.length + ' kênh sang nhóm khác' : 'Đổi kênh này sang nhóm khác', () => formDoiNhom(id), '', 'replace')))),
+      h('div', null, khoi('Link mời', null, n.link ? h('div.the.qr-khung', null, veQr(n.link), h('code.ma', null, n.link), h('div.hang-nut', null, nut('Copy link', () => chep(n.link, 'link nhóm'), 'chinh', 'copy'), h('a.nut', { href: linkSach(n.link), target: '_blank', rel: 'noopener noreferrer' }, ic('external-link'), 'Mở nhóm'), !window.CHI_DUNG_THU && nut('Tải QR', () => taiQr(n), '', 'download'))) : h('div.the', null, h('p.phu', { style: { 'margin-bottom': '10px' } }, 'Chưa có link mời.'), nut('Thêm link', () => formNhom(id), 'chinh'))),
+        n.ghi_chu && n.trang_thai === 'Đang dùng' && khoi('Ghi chú', null, h('div.the', null, n.ghi_chu))))];
+}
+function formNhom(id) {
+  const x = id ? Kho.lay('NhomZalo', id) : { trang_thai: 'Đang dùng' };
+  moForm({
+    tieuDe: id ? 'Sửa nhóm Zalo' : 'Thêm nhóm Zalo', giaTri: x,
+    truong: [{ k: 'ten_nhom', nhan: 'Tên nhóm', batBuoc: true, rong: true }, { k: 'link', nhan: 'Link mời', loai: 'link', rong: true, goiY: 'Dạng https://zalo.me/g/…' }, { k: 'trang_thai', nhan: 'Trạng thái', loai: 'chon', chon: TT_NHOM }, { k: 'so_thanh_vien', nhan: 'Số thành viên', loai: 'so' }, { k: 'ghi_chu', nhan: 'Ghi chú', loai: 'dai' }],
+    luu: (v) => {
+      const l = linkSach(v.link);
+      if (v.link && !/^https:\/\/([\w-]+\.)?zalo\.me\//.test(l)) throw new Error('Link nhóm Zalo phải bắt đầu bằng https://zalo.me/');
+      const trung = l && Kho.ds('NhomZalo').find((n) => n.id !== id && linkSach(n.link) === l);
+      if (trung) throw new Error('Link này đang là của "' + trung.ten_nhom + '".');
+      const moi = id || taoId();
+      Kho.ghi([['NhomZalo', moi, { ...layCot(v, x, 'NhomZalo'), link: l }]]);
+      bao('Đã lưu nhóm');
+      if (!id) di('#/zalo/' + moi);
+    },
+    xoa: id && (() => xoaMuc('nhóm ' + x.ten_nhom, [['NhomZalo', id]], () => di('#/zalo')))
+  });
+}
+const chonNhom = () => xep(Kho.ds('NhomZalo'), (n) => n.ten_nhom).map((n) => [n.id, n.ten_nhom + (n.trang_thai !== 'Đang dùng' ? ' (' + n.trang_thai.toLowerCase() + ')' : '')]);
+function formKenh(id, san = {}) {
+  const x = id ? Kho.lay('KenhNhom', id) : { trang_thai: 'Đang dùng', nen_tang: 'Facebook', ...san };
+  const co = (k) => [...new Set(Kho.ds('KenhNhom').map((y) => y[k]).filter(Boolean))];
+  moForm({
+    tieuDe: id ? 'Sửa kênh' : 'Thêm kênh', giaTri: x,
+    truong: [{ k: 'nen_tang', nhan: 'Nền tảng', batBuoc: true, ds: [...new Set(['Facebook', 'TikTok', 'YouTube', 'Zalo', 'Threads', 'Instagram', 'Web bio', ...co('nen_tang')])] }, { k: 'kenh', nhan: 'Trang hoặc nick', batBuoc: true, ds: co('kenh') }, { k: 'loai_noi_dung', nhan: 'Loại nội dung', ds: [...new Set(['Bài viết', 'Video ngắn', 'Video dài', 'Quảng cáo', ...co('loai_noi_dung')])] }, { k: 'nhom_id', nhan: 'Dẫn vào nhóm', loai: 'chon', chon: [['', 'Chưa gắn nhóm'], ...chonNhom()] }, { k: 'trang_thai', nhan: 'Trạng thái', loai: 'chon', chon: ['Đang dùng', 'Ngừng dùng'] }],
+    luu: (v) => { Kho.ghi([['KenhNhom', id || taoId(), layCot(v, x, 'KenhNhom')]]); bao('Đã lưu kênh'); },
+    xoa: id && (() => xoaMuc('kênh ' + tenKenh(x), [['KenhNhom', id]]))
+  });
+}
+function formDoiNhom(id) {
+  const k = kenhCuaNhom(id);
+  const khac = chonNhom().filter(([m]) => m !== id);
+  if (!khac.length) return bao('Chưa có nhóm nào khác để đổi sang.');
+  moForm({
+    tieuDe: 'Đổi nhóm cho ' + k.length + ' kênh', moDau: 'App chỉ đổi trong danh mục. Bạn vẫn cần sửa link ở từng nơi đã đăng: ' + k.map(tenKenh).join('; ') + '.', nutLuu: 'Đổi nhóm',
+    truong: [{ k: 'moi', nhan: 'Nhóm thay thế', loai: 'chon', chon: khac, rong: true }, { k: 'ngung', nhan: 'Đánh dấu nhóm cũ là ngừng dùng', loai: 'tich', rong: true }],
+    luu: (v) => {
+      const cu = Object.fromEntries(k.map((x) => [x.id, x.nhom_id]));
+      Kho.ghi([...k.map((x) => ['KenhNhom', x.id, { nhom_id: v.moi }]), ...(v.ngung === '1' ? [['NhomZalo', id, { trang_thai: 'Ngừng dùng' }]] : [])]);
+      bao('Đã đổi ' + Object.keys(cu).length + ' kênh');
+      di('#/zalo/' + v.moi);
+    }
+  });
+}
+function maTranQr(chu) {
+  const q = qrcode(0, 'M');
+  q.addData(chu);
+  q.make();
+  return q;
+}
+function veQr(chu) {
+  const q = maTranQr(chu);
+  const n = q.getModuleCount();
+  let d = '';
+  for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+  return s('svg', { class: 'qr', viewBox: `0 0 ${n + 8} ${n + 8}`, role: 'img', 'aria-label': 'Mã QR của ' + chu, 'shape-rendering': 'crispEdges' }, s('rect', { width: n + 8, height: n + 8, fill: '#fff' }), s('path', { d, fill: '#000' }));
+}
+const hopQr = (n) => hopThoai(n.ten_nhom, h('div.qr-khung', null, veQr(n.link), h('code.ma', null, n.link)), [nut('Copy link', () => chep(n.link, 'link nhóm')), !window.CHI_DUNG_THU && nut('Tải QR', () => taiQr(n), 'chinh', 'download')]);
+function taiQr(n) {
+  const q = maTranQr(n.link);
+  const m = q.getModuleCount();
+  const o = 16;
+  const c = h('canvas', { width: (m + 8) * o, height: (m + 8) * o });
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#000';
+  for (let y = 0; y < m; y += 1) for (let x = 0; x < m; x += 1) if (q.isDark(y, x)) g.fillRect((x + 4) * o, (y + 4) * o, o, o);
+  c.toBlob((b) => {
+    const u = URL.createObjectURL(b);
+    const a = h('a', { href: u, download: 'QR ' + n.ten_nhom.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + '.png' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 10000);
+  });
+}
+
 /* ---------- Nhập từ Sheet cũ ---------- */
 let nhap = null;
 const TEN_COT = { nen_tang: 'Nền tảng', thiet_bi: 'Thiết bị', ten: 'Tên', username: 'Tên đăng nhập', mat_khau: 'Mật khẩu', link: 'Link', ghi_chu: 'Ghi chú' };
@@ -1217,7 +1609,7 @@ async function chayNhap() {
 /* ---------- Thêm, Két, Cài đặt, Thùng rác ---------- */
 const hangDi = (den, icon, ten, phu) => h('a.hang', { href: den }, ic(icon), h('span.giua', null, h('span.ten-h', null, ten), phu && h('span.phu', null, phu)), ic('chevron-right'));
 MH.them = () => [dau('Thêm', nutIc('search', 'Tìm kiếm', timKiem)),
-  h('div.ds', null, hangDi('#/chinh-sach', 'book-open-text', 'Thư viện chính sách', Kho.ds('ChinhSach').length + ' mục của ' + new Set(Kho.ds('ChinhSach').map((x) => x.cong_ty)).size + ' công ty'), hangDi('#/app', 'layout-grid', 'App liên kết', Kho.ds('Apps').length + ' app'), hangDi('#/ket', 'lock', 'Két mật khẩu', !Ket.coKet ? 'Chưa tạo' : Ket.dangMo ? 'Đang mở' : 'Đang khóa'), hangDi('#/thiet-bi', 'monitor-smartphone', 'Thiết bị', Kho.ds('ThietBi').length + ' máy'), hangDi('#/nhap', 'upload', 'Nhập từ Sheet cũ'), hangDi('#/thung-rac', 'trash-2', 'Thùng rác'), hangDi('#/cai-dat', 'settings', 'Cài đặt', 'Telegram, thiết bị đăng nhập, giao diện')),
+  h('div.ds', null, hangDi('#/sim', 'card-sim', 'SIM', Kho.ds('SIM').length + ' số'), hangDi('#/zalo', 'messages-square', 'Nhóm Zalo theo kênh', Kho.ds('NhomZalo').length + ' nhóm, ' + Kho.ds('KenhNhom').length + ' kênh'), hangDi('#/chinh-sach', 'book-open-text', 'Thư viện chính sách', Kho.ds('ChinhSach').length + ' mục của ' + new Set(Kho.ds('ChinhSach').map((x) => x.cong_ty)).size + ' công ty'), hangDi('#/app', 'layout-grid', 'App liên kết', Kho.ds('Apps').length + ' app'), hangDi('#/ket', 'lock', 'Két mật khẩu', !Ket.coKet ? 'Chưa tạo' : Ket.dangMo ? 'Đang mở' : 'Đang khóa'), hangDi('#/thiet-bi', 'monitor-smartphone', 'Thiết bị', Kho.ds('ThietBi').length + ' máy'), hangDi('#/nhap', 'upload', 'Nhập từ Sheet cũ'), hangDi('#/thung-rac', 'trash-2', 'Thùng rác'), hangDi('#/cai-dat', 'settings', 'Cài đặt', 'Telegram, thiết bị đăng nhập, giao diện')),
   h('div.the', { style: { 'margin-top': '16px', padding: '4px' } }, oDongBo())];
 
 function taiVe(ten, chu) {
@@ -1310,7 +1702,7 @@ MH['cai-dat'] = () => {
           h('button.hang', { type: 'button', onclick: async () => { await Kho.dongBo(true); bao(Kho.trangThai === 'nghi' ? 'Đã tải lại toàn bộ' : Kho.loiCuoi); } }, ic('refresh-cw'), h('span.giua', null, h('span.ten-h', null, 'Tải lại toàn bộ'), h('span.phu', null, 'Dùng khi bạn vừa sửa tay trong Google Sheet'))),
           hangDi('#/thung-rac', 'trash-2', 'Thùng rác'),
           h('button.hang', { type: 'button', onclick: dangXuat }, ic('log-out'), h('span.giua', null, h('span.ten-h', null, 'Đăng xuất'), h('span.phu', null, Kho.phien ? Kho.phien.email : ''))))),
-        h('p.phu.nho', { style: { 'margin-top': '16px' } }, 'Phiên bản ' + PHIEN_BAN + ', giai đoạn 1.')))];
+        h('p.phu.nho', { style: { 'margin-top': '16px' } }, 'Phiên bản ' + PHIEN_BAN + ', giai đoạn 2.')))];
 };
 async function dangXuat() {
   const n = Kho.cho.length;
@@ -1343,7 +1735,7 @@ function noiTelegram(sau) {
 }
 
 MH['thung-rac'] = () => {
-  const loai = { TaiKhoan: ['Tài khoản', tenNick], SIM: ['SIM', (x) => kieuSo(x.so)], Apps: ['App', (x) => x.ten], ThietBi: ['Thiết bị', (x) => x.ten], ChinhSach: ['Chính sách', (x) => x.tieu_de], SuKienTaiKhoan: ['Sự kiện', (x) => x.loai + ' ' + kieuNgay(x.ngay)] };
+  const loai = { TaiKhoan: ['Tài khoản', tenNick], SIM: ['SIM', (x) => kieuSo(x.so)], Apps: ['App', (x) => x.ten], ThietBi: ['Thiết bị', (x) => x.ten], ChinhSach: ['Chính sách', (x) => x.tieu_de], NhomZalo: ['Nhóm Zalo', (x) => x.ten_nhom], KenhNhom: ['Kênh', (x) => x.nen_tang + ' ' + x.kenh], Bio: ['Web bio', (x) => x.ten], SuKienTaiKhoan: ['Sự kiện', (x) => x.loai + ' ' + kieuNgay(x.ngay)] };
   const ds = Object.keys(loai).flatMap((b) => Kho.tatCa(b).filter((x) => x.da_xoa).map((x) => ({ b, x }))).sort((p, q) => (p.x.da_xoa < q.x.da_xoa ? 1 : -1));
   return [quayLai('#/them', 'Thùng rác'), ds.length ? [h('p.phu', { style: { 'margin-bottom': '12px' } }, 'Mục trong này tự xóa hẳn sau 30 ngày.'), h('div.ds', null, ds.map(({ b, x }) => h('div.hang', null, h('div.giua', null, h('span.ten-h', null, loai[b][1](x)), h('span.phu', null, loai[b][0] + ', xóa ' + kieuLuc(x.da_xoa))), nut('Khôi phục', () => { Kho.ghi([[b, x.id, { da_xoa: '' }]]); bao('Đã khôi phục'); }, '', 'undo-2'))))] : trong('Thùng rác trống', 'Mục bạn xóa sẽ nằm ở đây 30 ngày.')];
 };
@@ -1370,8 +1762,8 @@ async function dangNhapLai() {
   try { await DangNhap.batDau(); } catch (e) { bao(e.message); }
 }
 function khung() {
-  const MUC = [['', 'house', 'Tổng quan'], ['tai-khoan', 'users-round', 'Tài khoản'], ['sim', 'card-sim', 'SIM'], ['chinh-sach', 'book-open-text', 'Thư viện chính sách'], ['app', 'layout-grid', 'App liên kết'], ['ket', 'lock', 'Két mật khẩu'], ['thiet-bi', 'monitor-smartphone', 'Thiết bị'], ['nhap', 'upload', 'Nhập từ Sheet cũ'], ['cai-dat', 'settings', 'Cài đặt']];
-  const DUOI = [['', 'house', 'Tổng quan'], ['sim', 'card-sim', 'SIM'], null, ['tai-khoan', 'users-round', 'Tài khoản'], ['them', 'ellipsis', 'Thêm']];
+  const MUC = [['', 'house', 'Tổng quan'], ['tai-khoan', 'users-round', 'Tài khoản'], ['sim', 'card-sim', 'SIM'], ['bio', 'chart-column', 'Web bio'], ['zalo', 'messages-square', 'Nhóm Zalo'], ['chinh-sach', 'book-open-text', 'Thư viện chính sách'], ['app', 'layout-grid', 'App liên kết'], ['ket', 'lock', 'Két mật khẩu'], ['thiet-bi', 'monitor-smartphone', 'Thiết bị'], ['nhap', 'upload', 'Nhập từ Sheet cũ'], ['cai-dat', 'settings', 'Cài đặt']];
+  const DUOI = [['', 'house', 'Tổng quan'], ['tai-khoan', 'users-round', 'Tài khoản'], null, ['bio', 'chart-column', 'Bio'], ['them', 'ellipsis', 'Thêm']];
   oTrang = h('main.trang', { id: 'trang' });
   gocApp.replaceChildren();
   them(gocApp, [
@@ -1382,7 +1774,7 @@ function khung() {
       oTrang),
     h('nav.duoi', { 'aria-label': 'Menu dưới' }, DUOI.map((m) => (m ? h('a', { href: '#/' + m[0], 'data-muc': m[0] }, ic(m[1]), m[2]) : h('button.cong', { type: 'button', 'aria-label': 'Thêm mới', onclick: themNhanh }, h('span', null, ic('plus'))))))]);
 }
-const TRONG_THEM = ['them', 'chinh-sach', 'app', 'mo', 'ket', 'thiet-bi', 'nhap', 'thung-rac', 'cai-dat'];
+const TRONG_THEM = ['them', 'sim', 'zalo', 'chinh-sach', 'app', 'mo', 'ket', 'thiet-bi', 'nhap', 'thung-rac', 'cai-dat'];
 let duongCu = null;
 function ve() {
   if (!oTrang) return;
@@ -1435,7 +1827,7 @@ function baoDauTrang() {
 const NHAN_TRUONG = { so: 'Số', nha_mang: 'Nhà mạng', ngay_khoa_1_chieu: 'Khóa 1 chiều', ngay_khoa_2_chieu: 'Khóa 2 chiều', ngay_thu_hoi: 'Thu hồi số', ngay_nap_cuoi: 'Nạp gần nhất', trang_thai: 'Trạng thái', ten_hien_thi: 'Tên hiển thị', username: 'Tên đăng nhập', ghi_chu: 'Ghi chú', ten: 'Tên', link: 'Link', da_xoa: 'Đã xóa', email_lien_ket: 'Email', nen_tang: 'Nền tảng', so_du: 'Số dư', goi_cuoc: 'Gói cước', chu_ky_ngay: 'Chu kỳ', thu_tu: 'Thứ tự', loai_2fa: 'Xác thực 2 lớp', lan_doi_mk_cuoi: 'Ngày đổi mật khẩu' };
 function formXungDot(t) {
   const tren = (Kho.goc[t.bang] || {})[t.id] || {};
-  const ten = t.bang === 'Ket' ? 'Mật khẩu của ' + tenNick(Kho.lay('TaiKhoan', t.id) || {}) : t.bang === 'SIM' ? 'SIM ' + kieuSo(tren.so) : t.bang === 'CaiDat' ? 'Cài đặt chung' : t.bang === 'ChinhSach' ? tren.tieu_de : tenNick({ ...tren, username: tren.username || tren.ten });
+  const ten = t.bang === 'Ket' ? 'Mật khẩu của ' + tenNick(Kho.lay('TaiKhoan', t.id) || {}) : t.bang === 'SIM' ? 'SIM ' + kieuSo(tren.so) : t.bang === 'CaiDat' ? 'Cài đặt chung' : t.bang === 'ChinhSach' ? tren.tieu_de : tenNick({ ...tren, username: tren.username || tren.ten || tren.ten_nhom || tren.kenh });
   const gon = (c, v) => (t.bang === 'Ket' || t.bang === 'CaiDat' ? 'Nội dung khác nhau' : c === 'da_xoa' ? (v ? 'Đã xóa' : 'Còn') : laNgay(v) ? kieuNgay(v) : c.endsWith('_id') ? 'Mục khác' : v || 'Để trống');
   const cot = t.bang === 'Ket' ? ['ciphertext'] : t.lech || Object.keys(t.dat);
   const d = hopThoai(ten, h('div.cuon', null, h('table', null, h('thead', null, h('tr', null, ['', 'Máy này', 'Máy khác'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, cot.map((c) => h('tr', null, h('td', null, t.bang === 'Ket' ? 'Mật khẩu' : NHAN_TRUONG[c] || c), h('td', null, gon(c, t.dat[c])), h('td', null, gon(c, String(tren[c] || '')))))))),
@@ -1480,6 +1872,7 @@ async function moThu() {
   May.db = null;
   await Kho.nap();
   if (!Kho.ds('SIM').length && !Kho.ds('TaiKhoan').length) await napMau();
+  if (!Kho.tatCa('NhomZalo').length) Kho.ghi(Object.entries(window.NAP_SAN_MAU || {}).flatMap(([b, ds]) => ds.map((c) => [b, c.id, layCot(c, null, b)])));
   if (!Kho.tatCa('ChinhSach').length) Kho.ghi((window.CHINH_SACH_MAU || []).map((c) => ['ChinhSach', c.id, layCot(c, null, 'ChinhSach')]));
   vaoApp();
 }

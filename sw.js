@@ -1,6 +1,6 @@
 /* Cho phép mở app khi mất mạng. Có mạng thì luôn lấy bản mới nhất trên GitHub. */
-const KHO = 'trung-tam-v1';
-const TEP = ['./', 'index.html', 'app.css', 'config.js', 'loi.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const KHO = 'trung-tam-v2';
+const TEP = ['./', 'index.html', 'app.css', 'config.js', 'qr.js', 'loi.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const GOC = new URL('./', self.location).href;
 
 self.addEventListener('install', (e) => {
