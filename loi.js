@@ -3,7 +3,7 @@
 'use strict';
 
 const CH = window.CAU_HINH || {};
-const PHIEN_BAN = '2.1.1';
+const PHIEN_BAN = '2.2.0';
 
 /* ------------------------------------------------------------------ Tiện ích */
 
@@ -35,7 +35,7 @@ const linkSach = (s) => {
     return '';
   }
 };
-/** Chuẩn hóa số điện thoại Việt Nam: +84 396 014 790 thành 0396014790. */
+/** Chuẩn hóa số điện thoại Việt Nam: +84 912 345 678 thành 0912345678. */
 const soSach = (s) => {
   let t = String(s || '').replace(/[\s.\-()]/g, '');
   if (/^\+84\d{9}$/.test(t)) t = '0' + t.slice(3);
@@ -138,7 +138,7 @@ class LoiApi extends Error {
 async function goiApi(viec, duLieu = {}) {
   if (Kho.thu) throw new LoiApi('THU', 'Chức năng này cần app thật, bản dùng thử không có.');
   const dung = new AbortController();
-  const hen = setTimeout(() => dung.abort(), 45000);
+  const hen = setTimeout(() => dung.abort(), /phieu/.test(viec) ? 180000 : 45000);
   let kq;
   try {
     // text/plain để trình duyệt không gửi yêu cầu dò CORS, vì Apps Script không trả lời loại đó.
@@ -621,10 +621,99 @@ function nhanCot(bang) {
   return tot.so >= 2 ? tot : { dong: -1, cot: {}, so: 0 };
 }
 
-const NEN_TANG = ['Facebook', 'TikTok', 'YouTube', 'Zalo', 'Threads', 'Instagram', 'Shopee', 'Telegram', 'Gmail', 'X (Twitter)', 'Ngân hàng, chứng khoán', 'Website', 'Phần mềm, tool', 'Khác'];
+const NEN_TANG = ['Facebook', 'TikTok', 'YouTube', 'Zalo', 'Threads', 'Instagram', 'Shopee', 'Telegram', 'Gmail', 'iCloud', 'Microsoft', 'X (Twitter)', 'Website', 'Phần mềm, tool', 'Khác'];
 const TU_NEN_TANG = [['Facebook', /facebook|^fb\b|fanpage|meta/], ['TikTok', /tik ?tok|^tt$/], ['YouTube', /you ?tube|^yt$/], ['Zalo', /zalo/], ['Threads', /thread/], ['Instagram', /insta|^ig$/], ['Shopee', /shopee/], ['Telegram', /tele/], ['Gmail', /gmail|google|^mail$/], ['X (Twitter)', /twitter|^x$/]];
+const NT_KENH = ['Facebook', 'Instagram', 'Threads', 'TikTok', 'YouTube', 'Zalo', 'Shopee', 'Telegram'];
+const LOAI_TAI_CHINH = ['Ngân hàng', 'Chứng khoán', 'Giấy tờ nhà nước'];
+/** Nhóm lớn của tài khoản. Phải giống hàm nhomLon_ ở máy chủ. */
+const nhomLon = (n) => (LOAI_TAI_CHINH.includes(n.loai) ? 'tai_chinh' : NT_KENH.includes(n.nen_tang) ? 'kenh' : 'dich_vu');
 const chuanNenTang = (s) => {
   const t = boDau(s);
   const h = t && TU_NEN_TANG.find(([, re]) => re.test(t));
   return h ? h[0] : String(s || '').trim();
 };
+
+/* ------------------------------------------------------------------
+   Đọc ghi chép mật khẩu dạng chữ tự do. Chạy hoàn toàn trên máy này.
+   ------------------------------------------------------------------ */
+
+const DAU_MUC = [['VNeID', /^v ?neid/], ['eTax Mobile', /e-?tax/], ['VPBankS', /vpbanks/], ['VPBank', /vp ?bank/], ['Outlook VPS', /outlook/], ['VPS', /\bvps\b/], ['VIB', /\bvib\b/],
+  ['VCBS', /\bvcbs\b/], ['TCBS', /\btcbs\b/], ['MBS', /\bmbs\b/], ['MB Bank', /\bmb( ?bank)?\b/], ['BIDV', /\bbidv\b/], ['HSC', /\bhsc\b/], ['SSI', /\bssi\b/], ['DNSE', /\bdnse\b/], ['Vietcombank', /vietcombank|\bvcb\b/],
+  ['Techcombank', /techcombank|\btcb\b/], ['iCloud', /icloud|apple id/], ['Onesec', /onesec/], ['Samsung', /samsung/], ['Microsoft', /microsoft/], ['Vercel', /vercel/], ...TU_NEN_TANG];
+const chuanMail = (s) => { const m = boDau(s).replace(/\.$/, '').match(/^([^\s@]+)@([^\s@]+)$/); if (!m) return ''; const mien = m[2] === 'gmail' ? 'gmail.com' : m[2]; return (mien === 'gmail.com' ? m[1].replace(/\./g, '') : m[1]) + '@' + mien; };
+const gonDn = (s) => chuanMail(s) || (laSoVN(s) ? soSach(s) : boDau(s).replace(/^@/, ''));
+
+/** Tách ghi chép thành từng mục {nt, ten, dn[], mk[], ma[]}. biet(chữ) cho biết chữ đó có phải tên đăng nhập đã có trong app. */
+function docGhiChep(chu, biet = () => false) {
+  const muc = [];
+  let nt = '';
+  let ht = null;
+  let ten = '';
+  let truocTrong = true;
+  let truocDn = false;
+  const moi = () => { ht = { nt, ten, dn: [], mk: [], ma: [] }; ten = ''; muc.push(ht); return ht; };
+  const themMk = (v) => { const m = ht || moi(); if (!m.mk.includes(v)) m.mk.push(v); };
+  String(chu || '').split(/\r?\n/).forEach((goc) => {
+    let d = goc.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().replace(/^["“”]+|["“”]+$/g, '').trim();
+    if (!d) { truocTrong = true; truocDn = false; if (ht && ht.mk.length) ht = null; return; }
+    const lienDn = truocDn && !truocTrong;
+    truocTrong = false;
+    truocDn = false;
+    const t = boDau(d);
+    if (/xac thuc|authentic|^ma khoi phuc|devnull/.test(t)) return;
+    d = d.replace(/^mk ?\d* l[ầa]n /i, '');
+    if (/^[0-9a-f]{8}-[0-9a-f]{8}$/i.test(d) || /^\d{4} \d{4}$/.test(d)) { const m = ht || muc[muc.length - 1]; if (m) { m.ma.push(d); ht = m; } return; }
+    const nhan = d.match(/^(pass|password|mk|m[ậa]t kh[ẩa]u)\s*[:=]\s*(\S+)$/i);
+    if (nhan) { themMk(nhan[2]); return; }
+    const laDn = () => {
+      if (/^[a-z0-9][a-z0-9.]*\.gmail\.com$/i.test(d)) return d.replace(/\.gmail\.com$/i, '@gmail.com');
+      if (/^[^\s@]+@[a-z0-9-]+(\.[a-z]{2,})+$/i.test(d) || /^[a-z0-9.]+@gmail\.?$/i.test(d)) return d.replace(/@gmail\.?$/i, '@gmail.com');
+      if (laSoVN(d) || /^\d{12}$/.test(d) || /^\d{3}[CF][A-Z0-9]{6}$/i.test(d) || /^[A-Z]\d{5}$/.test(d) || biet(d)) return d;
+      return /^[a-z][a-z0-9]*(\.[a-z0-9]+)+$/.test(d) && !(ht && ht.dn.length && !ht.mk.length) ? d : '';
+    };
+    const dn = laDn();
+    if (dn) {
+      if (!ht || ht.mk.length || (ht.dn.length && !lienDn)) moi();
+      ht.dn.push(dn);
+      truocDn = true;
+      return;
+    }
+    // Đầu mục như "BIDV", "Tài khoản VPS", có thể kèm mật khẩu sau dấu hai chấm.
+    const [dau, ...sau] = d.split(/\s*:\s*/);
+    const h = !/\d{4,}|[@*#$!]/.test(dau) && dau.split(' ').length <= 6 && DAU_MUC.find(([, re]) => re.test(boDau(dau)));
+    if (h) {
+      nt = h[0];
+      ht = null;
+      ten = '';
+      const con = sau.join(':').trim();
+      if (con && !/\s/.test(con)) themMk(con);
+      return;
+    }
+    if (/\s/.test(d)) { if (!/\d/.test(d)) { ht = null; ten = d; } return; }
+    if (d.length < 4) return;
+    if (!ht && ten && !muc.some((m) => m.ten === ten)) moi();
+    themMk(d);
+  });
+  return muc.filter((m) => m.mk.length || m.ma.length);
+}
+
+/** Tìm tài khoản trong app ứng với một mục ghi chép. Chỉ trả về khi chắc chắn là một tài khoản. */
+function timNickGhiChep(m, ds, soCua) {
+  const duoi = (n) => (String(n.username || '').match(/đuôi ([A-Za-z0-9]{3,})/) || [])[1];
+  const hop = (n) => m.dn.some((x) => {
+    const g = gonDn(x);
+    const dd = duoi(n);
+    return [n.username, soCua(n), n.nen_tang === 'Gmail' ? '' : n.email_lien_ket].some((v) => v && gonDn(v) === g) || (dd && x.toUpperCase().endsWith(dd.toUpperCase())) || boDau(n.link || '').replace(/\/$/, '').endsWith('/' + g);
+  });
+  const cung = ds.filter((n) => n.nen_tang === m.nt);
+  if (m.dn.length) {
+    const a = cung.filter(hop);
+    if (a.length === 1) return a[0];
+    if (a.length > 1) return null;
+    const b = ds.filter((n) => duoi(n) && hop(n));
+    return b.length === 1 ? b[0] : null;
+  }
+  const theoTen = m.ten ? ds.filter((n) => boDau(n.ten_hien_thi).includes(boDau(m.ten))) : [];
+  if (m.ten) return theoTen.length === 1 ? theoTen[0] : null;
+  return cung.length === 1 ? cung[0] : null;
+}

@@ -248,6 +248,17 @@ td a { color: inherit; font-weight: 600; }
 .bang-nick td { vertical-align: top; overflow-wrap: break-word; }
 .bang-nick th:nth-child(1) { width: 19%; } .bang-nick th:nth-child(2) { width: 15%; } .bang-nick th:nth-child(3) { width: 18%; } .bang-nick th:nth-child(4) { width: 17%; } .bang-nick th:nth-child(5) { width: 18%; }
 .bang-nick td .thuong { font-weight: 400; color: var(--accent); }
+.bang-nick.khac { min-width: 900px; }
+.bang-nick.khac th:nth-child(1) { width: 24%; } .bang-nick.khac th:nth-child(2) { width: 24%; } .bang-nick.khac th:nth-child(3) { width: 18%; } .bang-nick.khac th:nth-child(4) { width: 12%; }
+.dong-nhac { display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: 14px; color: inherit; text-decoration: none; }
+.dong-nhac b { color: var(--accent); margin-left: auto; white-space: nowrap; }
+.hang-mk { flex-wrap: wrap; }
+.o-mk { display: flex; flex-wrap: wrap; align-items: center; flex: 0 1 400px; min-width: 240px; gap: 4px; }
+.o-mk .nhap { flex: 1 1 180px; min-width: 0; }
+.thanh-cat { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); margin-top: 20px; display: flex; }
+.thanh-cat .nut { flex: 1; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+@media (min-width: 900px) { .thanh-cat { bottom: 20px; } .thanh-cat .nut { flex: 0 1 320px; } }
+@media (max-width: 599px) { .o-mk { flex: 1 1 100%; } }
 .cum-nut { display: flex; margin: 2px 0 0 -12px; }
 .nut-chu { min-height: 36px; border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0 12px; border-radius: 9px; }
 .nut-chu:hover { background: var(--accent-soft); }
