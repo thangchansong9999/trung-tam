@@ -3,7 +3,7 @@
 'use strict';
 
 const CH = window.CAU_HINH || {};
-const PHIEN_BAN = '2.0.0';
+const PHIEN_BAN = '2.0.1';
 
 /* ------------------------------------------------------------------ Tiện ích */
 
@@ -185,9 +185,11 @@ const Kho = {
   async nap() {
     const [goc, cho, rev, phien, lan] = await Promise.all(['goc', 'cho', 'rev', 'phien', 'lan'].map((k) => May.doc(k)));
     this.goc = goc || {};
+    // App vừa thêm bảng mới mà máy này chưa có thì phải tải lại đầy đủ.
+    const thieu = TEN_BANG.some((b) => !this.goc[b]);
     TEN_BANG.forEach((b) => (this.goc[b] = this.goc[b] || {}));
     this.cho = (cho || []).map((t) => ({ ...t, gui: false }));
-    this.rev = rev || '';
+    this.rev = thieu ? '' : rev || '';
     this.phien = phien || null;
     this.lanDongBo = lan || '';
     this._dem = {};
