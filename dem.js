@@ -36,7 +36,12 @@
     for (var i = 0; i < TEN.length; i += 1) if (TEN[i][0].test(s)) return TEN[i][1];
     return s.slice(0, 40);
   };
+  // Link bio riêng của từng kênh có dạng ?k=fb-ten-kenh. Phần đầu cho biết nền tảng.
+  var ma = String(q.get('k') || '').toLowerCase();
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(ma) || ma.length > 50) ma = '';
+  var DAU = { fb: 'Facebook', tt: 'TikTok', yt: 'YouTube', zl: 'Zalo', th: 'Threads', ig: 'Instagram', sp: 'Shopee', tg: 'Telegram' };
   function timNguon() {
+    if (ma && DAU[ma.split('-')[0]]) return DAU[ma.split('-')[0]];
     if (q.get('utm_source')) return tenNguon(q.get('utm_source'));
     var may = '';
     try { may = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { may = ''; }
@@ -51,8 +56,8 @@
   // Nguồn và chiến dịch giữ nguyên suốt lượt ghé thăm, kể cả khi khách sang trang con.
   var luot = null;
   try { luot = JSON.parse(kho('sessionStorage', 'dem.luot') || 'null'); } catch (e) { luot = null; }
-  if (!luot || q.get('utm_source')) {
-    luot = { g: timNguon(), c: q.get('utm_medium') || '', d: q.get('utm_campaign') || '' };
+  if (!luot || ma || q.get('utm_source')) {
+    luot = ma ? { g: timNguon(), c: 'kenh', d: ma } : { g: timNguon(), c: q.get('utm_medium') || '', d: q.get('utm_campaign') || '' };
     kho('sessionStorage', 'dem.luot', JSON.stringify(luot));
   }
   var tablet = /iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);

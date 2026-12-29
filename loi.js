@@ -3,7 +3,7 @@
 'use strict';
 
 const CH = window.CAU_HINH || {};
-const PHIEN_BAN = '2.0.1';
+const PHIEN_BAN = '2.1.0';
 
 /* ------------------------------------------------------------------ Tiện ích */
 
