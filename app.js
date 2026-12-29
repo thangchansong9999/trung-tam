@@ -191,14 +191,14 @@ const chuCon = (m) => (m.con === null ? '' : m.con < 0 ? 'quá hạn ' + -m.con 
 const DAU_MA = { Facebook: 'fb', TikTok: 'tt', YouTube: 'yt', Zalo: 'zl', Threads: 'th', Instagram: 'ig', Shopee: 'sp', Telegram: 'tg' };
 /** Tạo mã link bio không trùng, ví dụ fb-thang-chan-song-alpha. */
 function taoMaBio(n, daCo = new Set(Kho.ds('TaiKhoan').filter((x) => x.id !== n.id).map((x) => x.ma_bio))) {
-  const gon = (t) => boDau(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36).replace(/-$/, '');
+  const gon = (t) => boDau(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32).replace(/-$/, '');
   const goc = (DAU_MA[n.nen_tang] || gon(n.nen_tang).slice(0, 8) || 'kenh') + '-' + (gon(n.ten_hien_thi) || (/^\+?[\d .]+$|@.*\./.test(n.username || '') ? '' : gon(n.username)) || 'kenh');
   let ma = goc;
   for (let i = 2; daCo.has(ma); i += 1) ma = goc + '-' + i;
   return ma;
 }
 const bioChinh = () => Kho.ds('Bio').find((b) => b.trang_thai !== 'Ngừng dùng' && linkSach(b.ten_mien));
-const linkBio = (n) => { const b = bioChinh(); return b && n.ma_bio ? linkSach(b.ten_mien).replace(/\/$/, '') + '/?k=' + n.ma_bio : ''; };
+const linkBio = (n) => { const b = bioChinh(); return b && n.ma_bio ? linkSach(b.ten_mien).replace(/\/$/, '') + '/?src=' + n.ma_bio : ''; };
 /** Các nhóm Zalo mà kênh này đang dẫn vào. */
 const nhomCuaNick = (id) => Kho.ds('KenhNhom').filter((k) => k.tai_khoan_id === id && k.trang_thai !== 'Ngừng dùng').map((k) => ({ k, n: Kho.lay('NhomZalo', k.nhom_id) })).map((x) => ({ k: x.k, n: x.n && !x.n.da_xoa ? x.n : null }));
 const chuMay = (l) => (Kho.lay('ThietBi', l.thiet_bi_id) || {}).ten + (l.trinh_duyet_profile ? ' (' + l.trinh_duyet_profile + ')' : '');
@@ -470,7 +470,7 @@ function formNick(id, san = {}) {
       const moi = id || taoId();
       const nt = chuanNenTang(v.nen_tang);
       const ma = String(v.ma_bio || '').trim().toLowerCase() || taoMaBio({ ...v, id: moi, nen_tang: nt });
-      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(ma) || ma.length > 50) throw new Error('Mã link bio chỉ gồm chữ thường không dấu, số và dấu gạch ngang.');
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(ma) || ma.length > 40) throw new Error('Mã link bio chỉ gồm chữ thường không dấu, số và dấu gạch ngang, tối đa 40 ký tự.');
       const trungMa = Kho.ds('TaiKhoan').find((y) => y.id !== moi && y.ma_bio === ma);
       if (trungMa) throw new Error('Mã link bio này đang dùng cho ' + tenNick(trungMa) + '.');
       const ds = [['TaiKhoan', moi, { ...layCot(v, x, 'TaiKhoan'), nen_tang: nt, link: linkSach(v.link), ma_bio: ma }]];
@@ -903,7 +903,7 @@ function bangNick(ds) {
           h('div.cum-nut', null, (n.username || so) && chepNho(n.username || so, 'tên đăng nhập'), Ket.coKet && nutIc('key-round', 'Copy mật khẩu của ' + tenNick(n), () => chepMatKhau(n.id)))),
         h('td', null, mayCuaNick(n.id).map((l) => h('div', null, chuMay(l)))),
         h('td', null, g.map((x) => h('div', null, x.k.loai_noi_dung && h('span.phu.nho', null, x.k.loai_noi_dung + ': '), x.n ? h('a.thuong', { href: '#/zalo/' + x.n.id }, x.n.ten_nhom) : h('span.phu', null, 'Chưa chọn nhóm'))), h('div.cum-nut', null, h('button.nut-chu', { type: 'button', onclick: () => (g.length === 1 ? formKenh(g[0].k.id) : formKenh(null, { tai_khoan_id: n.id })) }, g.length === 1 ? 'Đổi' : g.length ? 'Thêm' : 'Gắn nhóm'))),
-        h('td', null, lb ? [h('div.nho', null, '?k=' + n.ma_bio), h('div.cum-nut', null, chepNho(lb, 'link bio'), nutIc('qr-code', 'Mã QR link bio của ' + tenNick(n), () => hopQr({ ten_nhom: 'Bio ' + tenNick(n), link: lb })))] : h('span.phu', null, 'Chưa có')));
+        h('td', null, lb ? [h('div.nho', null, '?src=' + n.ma_bio), h('div.cum-nut', null, chepNho(lb, 'link bio'), nutIc('qr-code', 'Mã QR link bio của ' + tenNick(n), () => hopQr({ ten_nhom: 'Bio ' + tenNick(n), link: lb })))] : h('span.phu', null, 'Chưa có')));
     }))));
 }
 MH['tai-khoan'] = (id) => {
@@ -1382,7 +1382,7 @@ function bangKenhBio(ma) {
   const nick = new Map(Kho.ds('TaiKhoan').map((n) => [n.ma_bio, n]));
   if (!ma.length) return h('div.the', null, h('p.phu', null, 'Chưa có khách nào vào bằng link bio riêng. Lấy link ở từng kênh trong mục Kênh và tài khoản, rồi dán vào kênh đó.'));
   return h('div.cuon', { tabindex: '0', role: 'region', 'aria-label': 'Khách theo kênh' }, h('table', null, h('thead', null, h('tr', null, ['Kênh', 'Khách', 'Lượt xem', 'Khách có nhấp', 'CTR'].map((t) => h('th', { scope: 'col' }, t)))),
-    h('tbody', null, ma.map((m) => { const n = nick.get(m.ma); return h('tr', null, h('td', null, n ? [h('a', { href: '#/tai-khoan/' + n.id }, tenNick(n)), h('div.phu.nho', null, [n.nen_tang, n.loai].filter(Boolean).join(', '))] : [m.ma, h('div.phu.nho', null, 'Mã không còn trong danh sách kênh')]), [m.khach, m.xem, m.khach_nhap].map((v) => h('td.so', null, kieuSoTron(v))), h('td.so', null, kieuPt(phanTram(m.khach_nhap, m.khach)))); }))));
+    h('tbody', null, ma.map((m) => { const n = nick.get(m.ma); return h('tr', null, h('td', null, n ? [h('a', { href: '#/tai-khoan/' + n.id }, tenNick(n)), h('div.phu.nho', null, [n.nen_tang, n.loai].filter(Boolean).join(', '))] : [m.ma, h('div.phu.nho', null, 'Mã này không có trong danh sách kênh')]), [m.khach, m.xem, m.khach_nhap].map((v) => h('td.so', null, kieuSoTron(v))), h('td.so', null, kieuPt(phanTram(m.khach_nhap, m.khach)))); }))));
 }
 /** Số liệu giả cho bản dùng thử. */
 function bioMau(tu, den) {

@@ -36,12 +36,13 @@
     for (var i = 0; i < TEN.length; i += 1) if (TEN[i][0].test(s)) return TEN[i][1];
     return s.slice(0, 40);
   };
-  // Link bio riêng của từng kênh có dạng ?k=fb-ten-kenh. Phần đầu cho biết nền tảng.
-  var ma = String(q.get('k') || '').toLowerCase();
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(ma) || ma.length > 50) ma = '';
-  var DAU = { fb: 'Facebook', tt: 'TikTok', yt: 'YouTube', zl: 'Zalo', th: 'Threads', ig: 'Instagram', sp: 'Shopee', tg: 'Telegram' };
+  // Link bio riêng của từng kênh có dạng ?src=fb-ten-kenh (trang bio cũng dùng src để chọn nhóm Zalo). Phần đầu cho biết nền tảng.
+  var ma = String(q.get('src') || q.get('k') || '').toLowerCase();
+  if (!/^[a-z0-9]+([-_][a-z0-9]+)*$/.test(ma) || ma.length > 40) ma = '';
+  var DAU = { tiktok: 'TikTok', youtube: 'YouTube', threads: 'Threads', instagram: 'Instagram', facebook: 'Facebook', zalo: 'Zalo', fb: 'Facebook', tt: 'TikTok', yt: 'YouTube', zl: 'Zalo', th: 'Threads', ig: 'Instagram', sp: 'Shopee', tg: 'Telegram' };
   function timNguon() {
-    if (ma && DAU[ma.split('-')[0]]) return DAU[ma.split('-')[0]];
+    var dauMa = ma.split(/[-_]/)[0];
+    if (ma && Object.prototype.hasOwnProperty.call(DAU, dauMa)) return DAU[dauMa];
     if (q.get('utm_source')) return tenNguon(q.get('utm_source'));
     var may = '';
     try { may = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { may = ''; }
