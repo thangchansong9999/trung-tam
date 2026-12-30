@@ -173,7 +173,9 @@ function moForm({ tieuDe, moDau, truong, giaTri = {}, nutLuu = 'Lưu', luu, xoa,
 /* ================================================================== Danh mục */
 
 const TT_SIM = ['Hoạt động', 'Khóa 1 chiều', 'Khóa 2 chiều', 'Đã thu hồi', 'Ngừng dùng'];
-const TT_NICK = ['Hoạt động', 'Hạn chế', 'Checkpoint', 'Khóa', 'Ngừng dùng'];
+const TT_NICK = ['Hoạt động', 'Hạn chế', 'Checkpoint', 'Khóa', 'Chưa dùng', 'Ngừng dùng'];
+const KE_HOACH = ['Đăng chính', 'Đăng kèm', 'Chăm khách', 'Tạm dừng', 'Không đăng'];
+const dangDung = (n) => !['Ngừng dùng', 'Chưa dùng'].includes(n.trang_thai);
 const CO_SU_CO = ['Hạn chế', 'Checkpoint', 'Khóa'];
 const LOAI_MAY = ['iPhone', 'Samsung', 'Mac', 'Windows', 'Máy phụ'];
 const LOAI_2FA = ['', 'Không bật', 'Ứng dụng xác thực', 'SMS', 'Khóa bảo mật', 'Duyệt trên máy khác'];
@@ -181,6 +183,7 @@ const MAU_NT = { Facebook: '#1f5fbf', TikTok: '#2b2b33', YouTube: '#b3261e', Zal
 const mauTT = (tt) => (tt === 'Hoạt động' ? 'xanh' : tt === 'Hạn chế' || tt === 'Checkpoint' ? 'vang' : tt === 'Khóa' ? 'do' : '');
 const logo = (ten, mau) => h('span.logo', { 'aria-hidden': 'true', style: { background: mau || MAU_NT[ten] || '#6b6474' } }, (String(ten || '?').trim()[0] || '?').toUpperCase());
 const nhanTT = (tt) => h('span.nhan' + (mauTT(tt) ? '.' + mauTT(tt) : ''), null, tt || 'Hoạt động');
+const nhanKH = (k) => h('span.nhan' + ({ 'Đăng chính': '.xanh', 'Đăng kèm': '.xanh' }[k] || ''), null, k);
 const tenNick = (n) => n.ten_hien_thi || n.username || 'Chưa đặt tên';
 const xep = (ds, f) => [...ds].sort((a, b) => String(f(a)).localeCompare(String(f(b)), 'vi', { numeric: true }));
 const dsSim = () => Kho.ds('SIM').map((x) => ({ ...x, moc: mocSim(x) })).sort((a, b) => (a.moc.con ?? 9999) - (b.moc.con ?? 9999) || a.so.localeCompare(b.so));
@@ -215,7 +218,7 @@ let kiemKet = null; // { chung: Map, ngan: Set }, chỉ có khi két đang mở
 
 function canhBaoNick(n) {
   const cb = [];
-  if (n.trang_thai === 'Ngừng dùng') return cb;
+  if (!dangDung(n)) return cb;
   if (CO_SU_CO.includes(n.trang_thai)) cb.push(['do', 'Đang ' + n.trang_thai.toLowerCase()]);
   const sim = n.sim_id && Kho.lay('SIM', n.sim_id);
   if (sim && !sim.da_xoa) {
@@ -391,7 +394,7 @@ function formSim(id) {
 /** Bỏ các trường hệ thống và trường phụ trước khi ghi. */
 const COT = {
   SIM: ['so', 'nha_mang', 'chu_so_huu', 'cccd_3_so_cuoi', 'thiet_bi_id', 'goi_cuoc', 'so_du', 'ngay_nap_cuoi', 'chu_ky_ngay', 'ngay_khoa_1_chieu', 'ngay_khoa_2_chieu', 'ngay_thu_hoi', 'trang_thai', 'muc_quan_trong', 'ghi_chu'],
-  TaiKhoan: ['nen_tang', 'ten_hien_thi', 'username', 'link', 'sim_id', 'email_lien_ket', 'vai_tro', 'chu_de', 'trang_thai', 'loai_2fa', 'noi_cat_2fa', 'ngay_sinh', 'lan_doi_mk_cuoi', 'ghi_chu', 'loai', 'ma_bio'],
+  TaiKhoan: ['nen_tang', 'ten_hien_thi', 'username', 'link', 'sim_id', 'email_lien_ket', 'vai_tro', 'chu_de', 'trang_thai', 'loai_2fa', 'noi_cat_2fa', 'ngay_sinh', 'lan_doi_mk_cuoi', 'ghi_chu', 'loai', 'ma_bio', 'cum', 'ke_hoach', 'theo_doi'],
   ThietBi: ['ten', 'loai', 'he_dieu_hanh', 'vi_tri', 'ghi_chu'],
   Apps: ['ten', 'mo_ta', 'link', 'mau', 'nhom', 'cach_mo', 'thu_tu', 'ghim'],
   ChinhSach: ['cong_ty', 'chu_de', 'tieu_de', 'tom_tat', 'noi_dung', 'tra_loi_khach', 'tu_khoa', 'hieu_luc_tu', 'hieu_luc_den', 'nguon', 'link_goc', 'trang_thai', 'ngay_ra_soat', 'ghim'],
@@ -446,10 +449,14 @@ function formNick(id, san = {}) {
       { k: 'email_lien_ket', nhan: 'Email liên kết', loai: 'text_thuong', ds: [...new Set(Kho.ds('TaiKhoan').map((n) => n.email_lien_ket).filter(Boolean))] },
       { k: 'link', nhan: 'Link trang', loai: 'link', rong: true },
       chonMay().length ? { k: 'may', nhan: 'Đang đăng nhập trên', loai: 'nhieu', chon: chonMay() } : { k: '_', nhan: 'Máy đang dùng', goiY: 'Thêm thiết bị ở mục Thiết bị rồi quay lại chọn.', loai: 'nhieu', chon: [] },
+      { nhom: 'Kế hoạch đăng', mo: !!id, truong: [
+        { k: 'cum', nhan: 'Cụm kênh', ds: [...new Set(Kho.ds('TaiKhoan').map((n) => n.cum).filter(Boolean))].sort(), goiY: 'Các kênh đi cùng nhau thì ghi chung một cụm.' },
+        { k: 'ke_hoach', nhan: 'Kế hoạch', loai: 'chon', chon: [['', 'Chưa có'], ...KE_HOACH.map((x) => [x, x])] },
+        { k: 'theo_doi', nhan: 'Người theo dõi' }] },
       { nhom: 'Bảo mật và phân loại', mo: !!id, truong: [
         { k: 'loai_2fa', nhan: 'Xác thực 2 lớp', loai: 'chon', chon: LOAI_2FA.map((l) => [l, l || 'Chưa ghi']) },
         { k: 'noi_cat_2fa', nhan: 'Mã 2FA nằm ở đâu', goiY: 'Ví dụ: Google Authenticator trên iPhone. Đừng ghi mã gốc vào đây.' },
-        { k: 'vai_tro', nhan: 'Vai trò', ds: ['Kênh chính', 'Kênh phụ', 'Quảng cáo', 'Dự phòng', 'Cá nhân'] },
+        { k: 'vai_tro', nhan: 'Vai trò', ds: ['Kênh chính', 'Kênh phụ', 'Quản lý trang', 'Quảng cáo', 'Dự phòng', 'Cá nhân', 'Clone'] },
         { k: 'chu_de', nhan: 'Chủ đề' },
         { k: 'ma_bio', nhan: 'Mã link bio riêng', loai: 'text_thuong', goiY: 'Để trống thì app tự đặt. Đừng đổi khi link đã đăng, vì số liệu cũ sẽ tách ra.' },
         { k: 'ngay_sinh', nhan: 'Ngày sinh trên tài khoản', loai: 'ngay' },
@@ -846,7 +853,7 @@ let nhomXem = 'kenh';
 let kieuXem = innerWidth >= 1100 ? 'bang' : 'ds';
 try { const g = JSON.parse(localStorage.getItem('ttdh.xem2') || '{}'); nhomTheo = g.nhomTheo ?? nhomTheo; kieuXem = g.kieuXem || kieuXem; } catch (e) { /* dùng mặc định */ }
 const nhoXem = () => { try { localStorage.setItem('ttdh.xem2', JSON.stringify({ nhomTheo, kieuXem })); } catch (e) { /* không sao */ } };
-const NHOM = [['nen_tang', 'Nền tảng'], ['sim_id', 'SIM'], ['email_lien_ket', 'Email'], ['may', 'Thiết bị'], ['trang_thai', 'Trạng thái'], ['', 'Không nhóm']];
+const NHOM = [['nen_tang', 'Nền tảng'], ['ke_hoach', 'Kế hoạch đăng'], ['cum', 'Cụm kênh'], ['sim_id', 'SIM'], ['email_lien_ket', 'Email'], ['may', 'Thiết bị'], ['trang_thai', 'Trạng thái'], ['', 'Không nhóm']];
 
 function giaTriNhom(n, k) {
   if (k === 'may') { const m = mayCuaNick(n.id).map((l) => l.thiet_bi_id); return m.length ? m : ['']; }
@@ -854,21 +861,21 @@ function giaTriNhom(n, k) {
   return [n[k] || ''];
 }
 function tenGiaTri(k, v) {
-  if (!v) return { sim_id: 'Không gắn SIM', email_lien_ket: 'Chưa có email', may: 'Chưa ghi thiết bị', trang_thai: 'Hoạt động', nen_tang: 'Chưa ghi nền tảng', loai: 'Chưa ghi loại' }[k];
+  if (!v) return { sim_id: 'Không gắn SIM', email_lien_ket: 'Chưa có email', may: 'Chưa ghi thiết bị', trang_thai: 'Hoạt động', nen_tang: 'Chưa ghi nền tảng', loai: 'Chưa ghi loại', cum: 'Chưa xếp cụm', ke_hoach: 'Chưa có kế hoạch' }[k];
   if (k === 'sim_id') return kieuSo((Kho.lay('SIM', v) || {}).so);
   if (k === 'may') return (Kho.lay('ThietBi', v) || {}).ten;
   return v;
 }
 const LOC_CB = { chua_nhom: 'Chưa gắn nhóm', chua_link: 'Chưa có link trang', su_co: 'Có sự cố', chua_2fa: 'Chưa có 2FA', sim_do: 'SIM sắp khóa', mk_cu: 'Lâu chưa đổi mật khẩu', mk_chung: 'Dùng chung mật khẩu' };
 const hopCb = {
-  chua_nhom: (n) => nhomLon(n) === 'kenh' && !nhomCuaNick(n.id).some((x) => x.n), chua_link: (n) => nhomLon(n) === 'kenh' && n.nen_tang !== 'Zalo' && !linkSach(n.link),
+  chua_nhom: (n) => nhomLon(n) === 'kenh' && dangDung(n) && !nhomCuaNick(n.id).some((x) => x.n), chua_link: (n) => nhomLon(n) === 'kenh' && dangDung(n) && n.nen_tang !== 'Zalo' && !linkSach(n.link),
   su_co: (n) => CO_SU_CO.includes(n.trang_thai), chua_2fa: (n) => !n.loai_2fa || n.loai_2fa === 'Không bật',
   sim_do: (n) => { const x = Kho.lay('SIM', n.sim_id); return !!x && !x.da_xoa && mocSim(x).muc === 'do'; },
   mk_cu: (n) => laNgay(n.lan_doi_mk_cuoi) && cachNgay(n.lan_doi_mk_cuoi, homNay()) > 180, mk_chung: (n) => !!kiemKet && kiemKet.chung.has(n.id)
 };
 function locNick() {
   const t = boDau(loc.chu);
-  return Kho.ds('TaiKhoan').filter((n) => (!t || boDau([n.nen_tang, n.loai, n.link, nhomCuaNick(n.id).map((x) => x.n && x.n.ten_nhom).join(' '), n.ten_hien_thi, n.username, n.email_lien_ket, n.chu_de, n.vai_tro, n.ghi_chu, (Kho.lay('SIM', n.sim_id) || {}).so].join(' ')).includes(t))
+  return Kho.ds('TaiKhoan').filter((n) => (!t || boDau([n.nen_tang, n.loai, n.link, n.cum, n.ke_hoach, n.vai_tro, nhomCuaNick(n.id).map((x) => x.n && x.n.ten_nhom).join(' '), n.ten_hien_thi, n.username, n.email_lien_ket, n.chu_de, n.vai_tro, n.ghi_chu, (Kho.lay('SIM', n.sim_id) || {}).so].join(' ')).includes(t))
     && ['nen_tang', 'trang_thai', 'sim_id', 'email_lien_ket', 'may'].every((k) => !loc[k].length || giaTriNhom(n, k).some((v) => loc[k].includes(v)))
     && loc.canh_bao.every((k) => hopCb[k](n)));
 }
@@ -887,7 +894,7 @@ function hangNick(n, chinh = false) {
         dong('key-round', [so && kieuSo(so), n.username !== so && n.username, n.email_lien_ket !== n.username && n.email_lien_ket].filter(Boolean).join(', ')),
         dong('monitor-smartphone', mayCuaNick(n.id).map((l) => (Kho.lay('ThietBi', l.thiet_bi_id) || {}).ten).filter((x, i, a) => a.indexOf(x) === i).join(', ')),
         dong('messages-square', gt.map((x) => x.n.ten_nhom).filter((x, i, a) => a.indexOf(x) === i).join(', '))],
-      (n.trang_thai !== 'Hoạt động' || cb.length > 0) && h('span.cum-nhan', { style: { 'margin-top': '4px', display: 'flex' } }, n.trang_thai !== 'Hoạt động' && nhanTT(n.trang_thai), cb.filter((c) => !c[1].startsWith('Đang ')).map((c) => h('span.nhan.' + c[0], null, c[1])))),
+      (n.ke_hoach || n.trang_thai !== 'Hoạt động' || cb.length > 0) && h('span.cum-nhan', { style: { 'margin-top': '4px', display: 'flex' } }, chinh && n.ke_hoach && nhanKH(n.ke_hoach), n.trang_thai !== 'Hoạt động' && nhanTT(n.trang_thai), cb.filter((c) => !c[1].startsWith('Đang ')).map((c) => h('span.nhan.' + c[0], null, c[1])))),
     chinh && h('div.phai', null, nhomLon(n) === 'kenh' && linkBio(n) && nutIc('link', 'Copy link bio của ' + tenNick(n), () => chep(linkBio(n), 'link bio của kênh')), Ket.coKet ? nutIc('key-round', 'Copy mật khẩu của ' + tenNick(n), () => chepMatKhau(n.id)) : n.username && nutIc('copy', 'Copy tên đăng nhập của ' + tenNick(n), () => chep(n.username, 'tên đăng nhập'))));
 }
 function bangNick(ds) {
@@ -900,7 +907,7 @@ function bangNick(ds) {
       const g = nhomCuaNick(n.id);
       const lb = linkBio(n);
       return h('tr', null,
-        h('td', null, h('a', { href: '#/tai-khoan/' + n.id }, tenNick(n)), h('div.phu.nho', null, n.loai || n.nen_tang), n.trang_thai !== 'Hoạt động' && nhanTT(n.trang_thai)),
+        h('td', null, h('a', { href: '#/tai-khoan/' + n.id }, tenNick(n)), h('div.phu.nho', null, [n.loai || n.nen_tang, n.theo_doi && n.theo_doi + ' theo dõi'].filter(Boolean).join(', ')), h('span.cum-nhan', { style: { display: 'flex' } }, n.ke_hoach && nhanKH(n.ke_hoach), n.trang_thai !== 'Hoạt động' && nhanTT(n.trang_thai))),
         h('td', null, linkSach(n.link) ? h('a.thuong', { href: linkSach(n.link), target: '_blank', rel: 'noopener noreferrer' }, tenLink(n.link)) : h('span.phu', null, 'Chưa có link')),
         h('td', null, so && h('div.so', null, kieuSo(so)), n.username && n.username !== so && h('div', null, n.username), n.email_lien_ket && n.email_lien_ket !== n.username && h('div.phu.nho', null, n.email_lien_ket), !so && !n.username && !n.email_lien_ket && h('span.phu', null, 'Chưa ghi'),
           h('div.cum-nut', null, (n.username || so) && chepNho(n.username || so, 'tên đăng nhập'), Ket.coKet && nutIc('key-round', 'Copy mật khẩu của ' + tenNick(n), () => chepMatKhau(n.id)))),
@@ -936,7 +943,7 @@ MH['tai-khoan'] = (id) => {
     const theo = nhomTheo === 'nen_tang' && !tatCa && nhomXem !== 'kenh' ? 'loai' : nhomTheo;
     const nhom = new Map();
     ds.forEach((n) => (theo ? giaTriNhom(n, theo) : ['']).forEach((g) => nhom.set(g, [...(nhom.get(g) || []), n])));
-    const thuTu = [...nhom.keys()].sort((a, b) => (!a) - (!b) || String(tenGiaTri(theo || 'nen_tang', a)).localeCompare(String(tenGiaTri(theo || 'nen_tang', b)), 'vi'));
+    const thuTu = [...nhom.keys()].sort((a, b) => (!a) - (!b) || (theo === 'ke_hoach' ? KE_HOACH.indexOf(a) - KE_HOACH.indexOf(b) : 0) || String(tenGiaTri(theo || 'nen_tang', a)).localeCompare(String(tenGiaTri(theo || 'nen_tang', b)), 'vi'));
     const veNhom = (x) => (kieuXem === 'bang' ? bangNick(x) : h('div.ds', null, x.map((n) => hangNick(n, true))));
     o.replaceChildren();
     them(o, [tatCa && ds.length < tong && h('p.phu', { role: 'status' }, 'Đang hiện ' + ds.length + ' trên ' + tong + ' tài khoản.'),
@@ -1004,7 +1011,7 @@ function ctNick(id) {
     ['Link', linkSach(n.link) && h('a', { href: linkSach(n.link), target: '_blank', rel: 'noopener noreferrer' }, n.link.replace(/^https?:\/\/(www\.)?/, ''))],
     ['Thiết bị', may.length > 0 && may.map((l) => h('div', null, tenGiaTri('may', l.thiet_bi_id), l.trinh_duyet_profile && h('span.phu', null, ', ' + l.trinh_duyet_profile)))],
     ['Xác thực 2 lớp', n.loai_2fa && n.loai_2fa + (n.noi_cat_2fa ? ', ' + n.noi_cat_2fa : '')],
-    ['Vai trò', n.vai_tro], ['Chủ đề', n.chu_de], ['Ngày sinh', kieuNgay(n.ngay_sinh)], ['Đổi mật khẩu', kieuNgay(n.lan_doi_mk_cuoi)], ['Ghi chú', n.ghi_chu]].filter((r) => r[1]);
+    ['Cụm kênh', n.cum], ['Kế hoạch đăng', n.ke_hoach], ['Người theo dõi', n.theo_doi], ['Vai trò', n.vai_tro], ['Chủ đề', n.chu_de], ['Ngày sinh', kieuNgay(n.ngay_sinh)], ['Đổi mật khẩu', kieuNgay(n.lan_doi_mk_cuoi)], ['Ghi chú', n.ghi_chu]].filter((r) => r[1]);
   return [
     quayLai('#/tai-khoan', tenNick(n), nutIc('pencil', 'Sửa tài khoản', () => formNick(id))),
     h('div.cum-nhan', { style: { 'margin-bottom': '16px' } }, h('span.nhan', null, n.nen_tang), n.loai && h('span.nhan', null, n.loai), cb.map((c) => h('span.nhan' + (c[0] ? '.' + c[0] : ''), null, c[1]))),
