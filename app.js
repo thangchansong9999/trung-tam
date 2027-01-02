@@ -399,7 +399,7 @@ const COT = {
   Apps: ['ten', 'mo_ta', 'link', 'mau', 'nhom', 'cach_mo', 'thu_tu', 'ghim'],
   ChinhSach: ['cong_ty', 'chu_de', 'tieu_de', 'tom_tat', 'noi_dung', 'tra_loi_khach', 'tu_khoa', 'hieu_luc_tu', 'hieu_luc_den', 'nguon', 'link_goc', 'trang_thai', 'ngay_ra_soat', 'ghim'],
   Bio: ['ten', 'ten_mien', 'site_key', 'trang_thai'],
-  NhomZalo: ['ten_nhom', 'link', 'so_thanh_vien', 'trang_thai', 'ghi_chu'],
+  NhomZalo: ['ten_nhom', 'link', 'so_thanh_vien', 'trang_thai', 'ghi_chu', 'loai'],
   KenhNhom: ['nhom_id', 'nen_tang', 'kenh', 'loai_noi_dung', 'ma_theo_doi', 'trang_thai', 'tai_khoan_id']
 };
 const layCot = (v, cu, bang) => Object.fromEntries(COT[bang].filter((c) => v[c] !== undefined).map((c) => [c, String(v[c]).trim()]));
@@ -1491,6 +1491,8 @@ function formUtm(b) {
 }
 
 /* ---------- Nhóm Zalo ---------- */
+const LOAI_NHOM = ['Khách VIP', 'Kích sale', 'Cộng đồng'];
+const loaiNhom = (ds) => [...LOAI_NHOM, ''].map((t) => [t || 'Chưa phân loại', ds.filter((n) => (LOAI_NHOM.includes(n.loai) ? n.loai : '') === t).sort((a, b) => Number(b.so_thanh_vien || 0) - Number(a.so_thanh_vien || 0))]).filter(([, d]) => d.length);
 const TT_NHOM = ['Đang dùng', 'Đã đầy', 'Cần kiểm tra link', 'Ngừng dùng'];
 const mauNhom = (t) => (t === 'Đã đầy' ? 'do' : t === 'Cần kiểm tra link' ? 'vang' : '');
 const kenhCuaNhom = (id) => Kho.ds('KenhNhom').filter((k) => k.nhom_id === id && k.trang_thai !== 'Ngừng dùng');
@@ -1521,13 +1523,14 @@ MH.zalo = (id) => {
         return h('div.hang', null, logo(ntKenh(k)), h('div.giua', null, h('span.ten-h', null, [tenK(k), k.loai_noi_dung].filter(Boolean).join(', ')), co ? h('a.nho', { href: '#/zalo/' + n.id }, n.ten_nhom) : h('span.phu.nho', null, 'Chưa gắn nhóm'), !nickCuaKenh(k) && k.nen_tang !== 'Web bio' && h('span.phu.nho', null, 'Chưa gắn với tài khoản nào'), co && n.trang_thai !== 'Đang dùng' && h('span.cum-nhan', { style: { display: 'flex', 'margin-top': '4px' } }, h('span.nhan.' + mauNhom(n.trang_thai), null, n.trang_thai))),
           h('div.phai', null, co && n.link && nutIc('copy', 'Copy link ' + n.ten_nhom, () => chep(n.link, 'link nhóm')), co && n.link && nutIc('qr-code', 'Mã QR ' + n.ten_nhom, () => hopQr(n)), nutIc('pencil', 'Sửa kênh ' + tenKenh(k), () => formKenh(k.id))));
       }))])
-      : h('div.ds', null, nhom.map((n) => h('a.hang', { href: '#/zalo/' + n.id }, h('span.giua', null, h('span.ten-h', null, n.ten_nhom), h('span.phu.nho', null, kenhCuaNhom(n.id).length ? kenhCuaNhom(n.id).length + ' kênh dẫn vào' + (n.so_thanh_vien ? ', ' + kieuSoTron(Number(n.so_thanh_vien)) + ' thành viên' : '') : 'Chưa có kênh nào dẫn vào')), n.trang_thai !== 'Đang dùng' && h('span.nhan.' + (mauNhom(n.trang_thai) || 'xam'), null, n.trang_thai), ic('chevron-right'))))];
+      : loaiNhom(nhom).map(([t, ds]) => [h('h2.nhom-td', null, t, h('span', null, ds.length + ' nhóm, ' + kieuSoTron(ds.reduce((a, n) => a + Number(n.so_thanh_vien || 0), 0)) + ' thành viên')), h('div.ds', null, ds.map((n) => h('a.hang', { href: '#/zalo/' + n.id }, h('span.giua', null, h('span.ten-h', null, n.ten_nhom), h('span.phu.nho', null, (n.so_thanh_vien ? kieuSoTron(Number(n.so_thanh_vien)) + ' thành viên, ' : '') + (kenhCuaNhom(n.id).length ? kenhCuaNhom(n.id).length + ' kênh dẫn vào' : 'chưa có kênh dẫn vào'))), n.trang_thai !== 'Đang dùng' && h('span.nhan.' + (mauNhom(n.trang_thai) || 'xam'), null, n.trang_thai), ic('chevron-right'))))])];
 };
 function ctNhom(id) {
   const n = Kho.lay('NhomZalo', id);
   if (!n || n.da_xoa) return khongThay('#/zalo');
   const k = kenhCuaNhom(id);
   return [quayLai('#/zalo', n.ten_nhom, nutIc('pencil', 'Sửa nhóm', () => formNhom(id))),
+    h('p.phu', { style: { 'margin-bottom': '12px' } }, [n.loai || 'Chưa phân loại', n.so_thanh_vien && kieuSoTron(Number(n.so_thanh_vien)) + ' thành viên'].filter(Boolean).join(', ')),
     n.trang_thai !== 'Đang dùng' && h('div.bao-dong' + (n.trang_thai === 'Đã đầy' ? '.b-do' : ''), null, ic('triangle-alert'), h('div', null, h('b', null, n.trang_thai), n.ghi_chu && h('div', null, n.ghi_chu), h('div.hang-nut', null, n.trang_thai === 'Cần kiểm tra link' && nut('Link đã đúng', () => { Kho.ghi([['NhomZalo', id, { trang_thai: 'Đang dùng' }]]); bao('Đã xác nhận link'); }, 'chinh', 'check'), k.length > 0 && n.trang_thai !== 'Cần kiểm tra link' && nut('Đổi sang nhóm khác', () => formDoiNhom(id), 'chinh', 'replace')))),
     h('div.luoi2', null,
       h('div', null, khoi('Kênh dẫn vào nhóm này', nut('Thêm kênh', () => formKenh(null, { nhom_id: id }), '', 'plus'),
@@ -1540,7 +1543,7 @@ function formNhom(id) {
   const x = id ? Kho.lay('NhomZalo', id) : { trang_thai: 'Đang dùng' };
   moForm({
     tieuDe: id ? 'Sửa nhóm Zalo' : 'Thêm nhóm Zalo', giaTri: x,
-    truong: [{ k: 'ten_nhom', nhan: 'Tên nhóm', batBuoc: true, rong: true }, { k: 'link', nhan: 'Link mời', loai: 'link', rong: true, goiY: 'Dạng https://zalo.me/g/…' }, { k: 'trang_thai', nhan: 'Trạng thái', loai: 'chon', chon: TT_NHOM }, { k: 'so_thanh_vien', nhan: 'Số thành viên', loai: 'so' }, { k: 'ghi_chu', nhan: 'Ghi chú', loai: 'dai' }],
+    truong: [{ k: 'ten_nhom', nhan: 'Tên nhóm', batBuoc: true, rong: true }, { k: 'loai', nhan: 'Loại nhóm', loai: 'chon', chon: [['', 'Chưa phân loại'], ...LOAI_NHOM.map((t) => [t, t])] }, { k: 'link', nhan: 'Link mời', loai: 'link', rong: true, goiY: 'Dạng https://zalo.me/g/…' }, { k: 'trang_thai', nhan: 'Trạng thái', loai: 'chon', chon: TT_NHOM }, { k: 'so_thanh_vien', nhan: 'Số thành viên', loai: 'so' }, { k: 'ghi_chu', nhan: 'Ghi chú', loai: 'dai' }],
     luu: (v) => {
       const l = linkSach(v.link);
       if (v.link && !/^https:\/\/([\w-]+\.)?zalo\.me\//.test(l)) throw new Error('Link nhóm Zalo phải bắt đầu bằng https://zalo.me/');
